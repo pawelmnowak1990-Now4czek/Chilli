@@ -65,7 +65,9 @@ On Linux, `host.docker.internal` inside a container only resolves with
 
 1. `response_format` `json_schema` with `strict: true`. OpenAI's strict mode needs every object
    closed (`additionalProperties: false`) and every property required; the adapter adds that to a
-   copy of the schema (`strict_schema`), the Pydantic models stay as they are.
+   copy of the schema (`strict_schema`), the Pydantic models stay as they are. The schema also goes
+   into the system prompt: Ollama enforces json_schema only as a grammar, and without the field
+   descriptions a 7B model returned empty ratings and looped on tags (docs/dev/31-local-model-test.md).
 2. If the server answers HTTP 400 or 422 to that (servers without json_schema support), it falls back to
    `json_object` with the JSON schema written into the system prompt, and remembers the fallback for
    the rest of that provider object's life. Other errors (401, 429, 5xx) are not hidden by the fallback.
