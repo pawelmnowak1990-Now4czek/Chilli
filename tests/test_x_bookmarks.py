@@ -31,8 +31,7 @@ def connect(conn: psycopg.Connection, expires_in: timedelta = timedelta(hours=1)
 
 def page(ids: list[str], next_token: str | None = None) -> httpx.Response:
     body: dict = {
-        "data": [{"id": i, "text": f"post {i}", "author_id": "7"} for i in ids],
-        "includes": {"users": [{"id": "7", "username": "author", "name": "A"}]},
+        "data": [{"id": i, "text": f"post {i}"} for i in ids],
         "meta": {"result_count": len(ids)},
     }
     if not ids:
@@ -92,12 +91,12 @@ def test_poll_imports_new_and_stops_at_first_seen(db_conn: psycopg.Connection) -
 
     assert len(result.imported) == 3
     assert processed == result.imported  # every new save goes to processing
-    # Oldest first, with the author's username in the address (same as a link shared by hand).
+    # Oldest first. /i/status/ needs no author lookup, which X would bill as extra user reads.
     rows = db_conn.execute(
         "SELECT s.url, s.source_type FROM x_bookmark_seen b JOIN saves s ON s.id = b.save_id ORDER BY b.seen_at, b.tweet_id"
     ).fetchall()
     assert [r[0] for r in rows] == [
-        "https://x.com/author/status/101", "https://x.com/author/status/102", "https://x.com/author/status/103"
+        "https://x.com/i/status/101", "https://x.com/i/status/102", "https://x.com/i/status/103"
     ]
     assert {r[1] for r in rows} == {"link"}
     assert not x_account.is_seen(db_conn, "99")  # below the seen post: not read
@@ -139,7 +138,7 @@ def test_first_sync_without_backfill_only_marks_seen(db_conn: psycopg.Connection
 
     # The next poll imports only what was bookmarked after the first sync.
     result, _ = run(FakeX({None: page(["4", "3", "2", "1"])}))
-    assert urls(db_conn) == ["https://x.com/author/status/4"]
+    assert urls(db_conn) == ["https://x.com/i/status/4"]
 
 
 def test_first_sync_with_no_bookmarks_still_counts(db_conn: psycopg.Connection) -> None:
@@ -147,7 +146,7 @@ def test_first_sync_with_no_bookmarks_still_counts(db_conn: psycopg.Connection) 
     run(FakeX({None: page([])}))
     assert x_account.get_account(db_conn).first_sync_done is True
     run(FakeX({None: page(["1"])}))
-    assert urls(db_conn) == ["https://x.com/author/status/1"]
+    assert urls(db_conn) == ["https://x.com/i/status/1"]
 
 
 def test_backfill_pages_through_everything(db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -274,12 +273,14 @@ def test_402_and_429_are_logged_and_stored(
     assert db_conn.execute("SELECT error FROM x_account").fetchone()[0] is None
 
 
-def test_username_missing_falls_back_to_i(db_conn: psycopg.Connection) -> None:
+def test_request_asks_for_no_author_expansion(db_conn: psycopg.Connection) -> None:
+    """Expanding author_id makes X bill a user read per author, about doubling the cost."""
     connect(db_conn)
     x_account.mark_seen(db_conn, "1", None)
-    response = httpx.Response(200, json={"data": [{"id": "2"}, {"id": "1"}], "meta": {}})
-    run(FakeX({None: response}))
-    assert urls(db_conn) == ["https://x.com/i/status/2"]
+    fake = FakeX({None: page(["1"])})
+    run(fake)
+    params = fake.bookmark_requests()[0].url.params
+    assert "expansions" not in params and "user.fields" not in params
 
 
 def test_no_poller_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:

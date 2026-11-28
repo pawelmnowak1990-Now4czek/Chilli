@@ -55,7 +55,8 @@ revoked access, open `/x/connect` again.
 
 - Every `X_BOOKMARKS_POLL_MINUTES` Chilli reads your newest 20 bookmarks and stops at the first
   post it has seen before. If all 20 are new, it reads a few more pages.
-- Each new bookmark becomes a link save `https://x.com/<author>/status/<id>`. A post you already
+- Each new bookmark becomes a link save `https://x.com/i/status/<id>` (X opens it like the usual
+  address with the author's name; the author is filled in when the post is fetched). A post you already
   saved by hand (on x.com or twitter.com) is not saved again.
 - Removing a bookmark on X does not delete the save in Chilli.
 - The access token lasts about two hours and is refreshed automatically. X hands out a new refresh
@@ -65,8 +66,9 @@ revoked access, open `/x/connect` again.
 
 X bills owned reads per post returned, $0.001 each at the time of writing, and counts one post once per
 UTC day. A poll that returns the same 20 bookmarks all day costs 20 reads that day, so about
-20 × 30 days × $0.001 ≈ $0.60 a month, plus a read for each new bookmark. Check the current prices in
-the console; the spend limit is the real safety net.
+20 × 30 days × $0.001 ≈ $0.60 a month, plus a read for each new bookmark. Chilli does not ask X for the
+authors' usernames, because X bills each author as one more read (measured: about 40 billed events a day
+instead of 20). Check the current prices in the console; the spend limit is the real safety net.
 
 ## Troubleshooting
 

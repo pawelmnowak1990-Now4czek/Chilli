@@ -4,7 +4,7 @@ How it works:
 - The owner connects an X account once (/x/connect, app/x_routes.py); tokens go to x_account.
 - Every X_BOOKMARKS_POLL_MINUTES a thread in the service runs sync_once: it refreshes the access
   token when needed, reads the newest bookmarks and stops at the first post it has seen before.
-- Each new bookmark becomes a save of type link with the address https://x.com/<user>/status/<id>,
+- Each new bookmark becomes a save of type link with the address https://x.com/i/status/<id>,
   exactly as if the link had been shared from the phone: the post text comes from fxtwitter
   (app/fetch.py), then description, embedding, project ratings and screenshot dedupe apply.
 - x_bookmark_seen remembers every handled post id, so nothing is imported twice; a post the owner
@@ -43,7 +43,6 @@ FULL_PAGE_SIZE = 100
 BACKFILL_MAX_PAGES = 10
 # Refresh the access token this long before it expires, so it does not die in the middle of a run.
 REFRESH_SKEW = timedelta(minutes=2)
-USERNAME = re.compile(r"^\w{1,15}$")
 TWEET_ID = re.compile(r"^\d{1,25}$")
 
 Processor = Callable[[UUID], None]
@@ -60,12 +59,13 @@ class XApiError(Exception):
 @dataclass
 class Bookmark:
     tweet_id: str
-    username: str | None
 
     @property
     def url(self) -> str:
-        user = self.username if self.username and USERNAME.match(self.username) else "i"
-        return f"https://x.com/{user}/status/{self.tweet_id}"
+        # /i/status/<id> opens any post without knowing its author. Asking X for the author's username
+        # (expansions=author_id) is billed as an extra user read per author, roughly doubling the cost;
+        # fxtwitter (app/fetch.py) returns the author anyway when the save is processed.
+        return f"https://x.com/i/status/{self.tweet_id}"
 
 
 @dataclass
@@ -90,12 +90,7 @@ def _get_page(
     client: httpx.Client, access_token: str, user_id: str, page_size: int, pagination_token: str | None
 ) -> tuple[list[Bookmark], str | None]:
     """One page of bookmarks, newest first, and the token of the next page (None = last page)."""
-    params: dict[str, Any] = {
-        "max_results": page_size,
-        # The author's username, so the save gets the same address as a link shared by hand.
-        "expansions": "author_id",
-        "user.fields": "username",
-    }
+    params: dict[str, Any] = {"max_results": page_size}
     if pagination_token:
         params["pagination_token"] = pagination_token
     response = client.get(
@@ -106,10 +101,9 @@ def _get_page(
     if response.status_code != 200:
         raise XApiError(_describe_error(response.status_code), response.status_code)
     body = response.json()
-    users = {u.get("id"): u.get("username") for u in body.get("includes", {}).get("users", [])}
     # No "data" key = no bookmarks (or no more of them).
     bookmarks = [
-        Bookmark(tweet_id=str(t["id"]), username=users.get(t.get("author_id")))
+        Bookmark(tweet_id=str(t["id"]))
         for t in body.get("data", [])
         if TWEET_ID.match(str(t.get("id", "")))
     ]

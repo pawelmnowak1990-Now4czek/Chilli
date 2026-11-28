@@ -24,7 +24,7 @@ Opt-in import of the owner's X bookmarks through the official X API v2. User gui
   lifespan in `app/main.py`, like the RSS poller. Each run:
   1. refreshes the access token when it expires within 2 minutes, and once more on a 401; the
      rotated refresh token is committed before the new access token is used;
-  2. reads bookmarks with `expansions=author_id&user.fields=username`;
+  2. reads bookmarks with `max_results` only (no author expansion, see "Saves and dedupe");
   3. first sync without backfill: one page of 100 is marked as seen, nothing imported;
      first sync with backfill: pages of 100 until the last one (seen posts skipped), and
      `first_sync_done` only when the last page (or the page cap) was reached, so an interrupted backfill resumes;
@@ -48,8 +48,8 @@ changes; 20 gives ~$0.60/month, and more pages are read only when all 20 are new
 
 ## Saves and dedupe
 
-A bookmark becomes `https://x.com/<username>/status/<id>` (`/i/status/<id>` when the username is
-missing), the same shape as a link shared from the phone. So fxtwitter fetching, the model's
+A bookmark becomes `https://x.com/i/status/<id>`, a link the fetcher handles like one shared from the
+phone (fxtwitter accepts `i` in place of the username and returns the author). So fxtwitter fetching, the model's
 description, project ratings and the screenshot-to-link dedupe (`app/dedupe.py`) apply unchanged.
 Before saving, a save with the same post id on x.com or twitter.com is looked up; if the owner
 already shared it by hand, the bookmark is only linked to that save.
@@ -59,9 +59,16 @@ already shared it by hand, the bookmark is only linked to that save.
 `.venv/bin/pytest -q tests/test_x_routes.py tests/test_x_bookmarks.py`. The X API is replaced with
 `httpx.MockTransport`; all tokens in the tests are fake.
 
-## Not verified
+## Verified live
 
-- Live run against X from the server (the OAuth flow and bookmark reads were checked on 2026-11-26
-  with a stdlib script, not with this code).
-- Whether the `author_id` expansion adds billed user reads.
-- Whether fxtwitter accepts `i` as the user part (only used when X gives no username).
+Everything listed here before was checked live on 2026-11-26 to 28: connecting, first sync, import of a
+new bookmark, token refresh with rotation, and fxtwitter with `/i/status/<id>`.
+
+## Change 2026-11-28: no author expansion
+
+The first version asked for `expansions=author_id&user.fields=username` so the save address carried the
+author's name. The X console showed about 40 billed events a day instead of the expected 20: X bills
+each expanded author as a user read. The request now asks for `max_results` only and every save uses
+`https://x.com/i/status/<id>`, which halves the cost (about $0.60 a month). Nothing else changes:
+fxtwitter fills in the author, and `existing_save_for_post` matches the post id under any username.
+Saves imported before this change keep their `x.com/<username>/status/<id>` addresses.
