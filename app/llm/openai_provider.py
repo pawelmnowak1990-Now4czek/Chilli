@@ -3,8 +3,10 @@ endpoint), Ollama, LM Studio, vLLM. The server is chosen by LLM_BASE_URL.
 
 Structured output differs between servers, so we go step by step:
 1. response_format "json_schema" (strict): the server itself makes the answer match the schema.
+   The schema is written into the system prompt as well, because local servers (Ollama) enforce
+   json_schema only as a grammar and the model would never see the field descriptions.
 2. When the server rejects that with HTTP 400 or 422 (older or local servers), "json_object" plus
-   the schema written into the system prompt. The model is then only asked, not forced.
+   the schema in the system prompt. The model is then only asked, not forced.
 In both cases the answer is validated with Pydantic, and an invalid answer gets one retry
 with the validation error shown to the model, always with the schema in the prompt.
 """
@@ -75,6 +77,14 @@ class OpenAIProvider:
     ) -> str:
         """One request (json_schema, or json_object with the schema in the prompt after the server
         rejected json_schema or when `schema_in_prompt`); returns the answer text."""
+        # The schema always goes into the prompt as well, json_schema mode included. Local servers
+        # (Ollama, llama.cpp) enforce json_schema as a grammar only: the model never sees the field
+        # descriptions, so a small model then returns an empty list for ratings or repeats tags until
+        # the token limit. Tested on Ollama with qwen2.5vl:7b (docs/dev/31-local-model-test.md).
+        system_with_schema = (
+            f"{system}\n\nAnswer with a single JSON object that matches this JSON schema, "
+            f"with no other text:\n{json.dumps(schema.model_json_schema(), ensure_ascii=False)}"
+        )
         first_error = None
         if self._json_schema and not schema_in_prompt:
             response_format = {
@@ -82,15 +92,11 @@ class OpenAIProvider:
                 "json_schema": {"name": schema.__name__, "schema": strict_schema(schema), "strict": True},
             }
             try:
-                return _answer_text(self._create(model, [{"role": "system", "content": system}, *messages], response_format, max_tokens))
+                return _answer_text(self._create(model, [{"role": "system", "content": system_with_schema}, *messages], response_format, max_tokens))
             except REJECTED as error:
                 self._json_schema = False
                 first_error = error
 
-        system_with_schema = (
-            f"{system}\n\nAnswer with a single JSON object that matches this JSON schema, "
-            f"with no other text:\n{json.dumps(schema.model_json_schema(), ensure_ascii=False)}"
-        )
         try:
             completion = self._create(model, [{"role": "system", "content": system_with_schema}, *messages], {"type": "json_object"}, max_tokens)
         except REJECTED as error:

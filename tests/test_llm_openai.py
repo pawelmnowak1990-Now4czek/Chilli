@@ -62,7 +62,11 @@ def test_json_schema_strict_path() -> None:
     assert result == LinkAnalysis(**GOOD)
     body = server.requests[0]
     assert body["model"] == "m1" and body["max_tokens"] == 100
-    assert body["messages"][0] == {"role": "system", "content": "sys"}
+    # The schema goes into the prompt in json_schema mode too: local servers enforce json_schema
+    # as a grammar only, and the model would never see the field descriptions.
+    system = body["messages"][0]
+    assert system["role"] == "system"
+    assert system["content"].startswith("sys\n\n") and "JSON schema" in system["content"]
     assert body["messages"][1] == {"role": "user", "content": [{"type": "text", "text": "hello"}]}
     response_format = body["response_format"]
     assert response_format["type"] == "json_schema"
