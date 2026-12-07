@@ -71,3 +71,12 @@ def client(db_conn: psycopg.Connection, images_dir: Path, monkeypatch: pytest.Mo
     from app.main import app
 
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every host name resolves to a public documentation address, so fetch tests need no real DNS
+    and pass the SSRF check (app/safe_urls.py). tests/test_safe_urls.py checks the real rules."""
+    from app import safe_urls
+
+    monkeypatch.setattr(safe_urls, "resolve", lambda host: ["93.184.216.34"])
