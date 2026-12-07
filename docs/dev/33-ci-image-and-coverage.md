@@ -26,4 +26,5 @@ Run locally:
 
     .venv/bin/pytest -q --cov=app --cov-report=term-missing:skip-covered
 
-The image job needs Docker, so it was first checked on GitHub, not on the build machine.
+The image job needs Docker, which the build machine does not have: the smoke test was written against the
+CI runner and is verified by the first CI run of the pull request that adds it.
