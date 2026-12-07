@@ -21,13 +21,16 @@ from dataclasses import dataclass
 import httpx
 import trafilatura
 
+from app import safe_urls
 from app.config import settings
 
 # The most we read from a single page. An article is usually a few hundred KB of HTML.
 MAX_BYTES = 5 * 1024 * 1024
 TIMEOUT_SECONDS = 20
+# The most redirects followed for one fetch (httpx's own default is 20).
+MAX_REDIRECTS = 10
 # Version shown in the User-Agent header.
-VERSION = "0.1"
+VERSION = "0.2"
 
 
 def user_agent(public_url: str) -> str:
@@ -99,10 +102,24 @@ def is_only_links(text: str | None) -> bool:
 
 
 def _get(client: httpx.Client, url: str) -> httpx.Response:
-    try:
-        response = client.get(url)
-    except httpx.HTTPError as error:
-        raise FetchError(f"{type(error).__name__}: {url}") from error
+    """GET with redirects followed here, one hop at a time, so that every address on the way is
+    checked by safe_urls before it is requested (httpx's own redirect following would skip that)."""
+    for _ in range(MAX_REDIRECTS + 1):
+        try:
+            safe_urls.check(url)
+        except safe_urls.BlockedAddress as error:
+            raise FetchError(str(error)) from error
+        try:
+            response = client.get(url, follow_redirects=False)
+        except httpx.HTTPError as error:
+            raise FetchError(f"{type(error).__name__}: {url}") from error
+        location = response.headers.get("location")
+        if not response.is_redirect or not location:
+            break
+        # Location may be relative ("/new-path"): resolve it against the address just requested.
+        url = str(response.url.join(location))
+    else:
+        raise FetchError(f"more than {MAX_REDIRECTS} redirects: {url}")
     if response.status_code != 200:
         raise FetchError(f"HTTP {response.status_code}: {url}")
     if len(response.content) > MAX_BYTES:

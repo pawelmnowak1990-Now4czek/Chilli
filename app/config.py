@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     # How many saves a new topic needs before it gets a note.
     curator_min_saves: int = 3
 
+    # Whether the server may fetch pages and feeds on private, loopback or link-local addresses
+    # (app/safe_urls.py). Off: a saved link, or a redirect from one, cannot make the server read its
+    # own database container, the home network or a cloud metadata endpoint. Turn on only to save
+    # pages from your own network.
+    fetch_private_addresses: bool = False
+
     # How often, in hours, the service fetches subscribed RSS feeds (app/feeds.py). 0 disables it.
     feed_poll_hours: float = 6
 

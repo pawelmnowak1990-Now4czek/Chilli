@@ -88,8 +88,10 @@ THE STEPS (tell me where we are, e.g. "Step 3 of 10")
    the screenshot preview. "Chilli: link" = Custom Text body, Content Type application/json, body =
    variable chilli_body, built by a Run-before-execution script from the shared-text variable
    chilli_shared: setVariable('chilli_body', JSON.stringify({ url: getVariable('chilli_shared') })).
-9. AI app: claude.ai → Settings → Connectors → Add custom connector: name Chilli, URL
-   https://<domain>/mcp, no sign-in (no OAuth), custom header Authorization = "Bearer <MCP secret>".
+9. AI app: claude.ai → Customize → Connectors → + Add → Add custom connector: URL
+   https://<domain>/mcp, name Chilli. Sign-in method, whichever the form offers: "API key" with
+   the MCP secret (without "Bearer") and Send as "Authorization: Bearer", or "No sign-in" with a
+   request header Authorization = "Bearer <MCP secret>". Never OAuth.
    Claude Code: `claude mcp add --transport http chilli https://<domain>/mcp --header "Authorization: Bearer <MCP secret>"`.
    Cursor: ~/.cursor/mcp.json with url and headers. ChatGPT is untested and may need OAuth, which
    Chilli does not have yet. Test: "What did I save to Chilli today?". Then help me describe my

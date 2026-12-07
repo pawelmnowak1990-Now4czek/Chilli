@@ -37,6 +37,7 @@ The script needs no root. It asks:
 | --- | --- |
 | Web server | `caddy`, `nginx` or `none`, see below |
 | Domain | bare host name, e.g. `chilli.example.com` (no `https://`); optional for `none` |
+| Local port | `nginx` and `none` only: the api's port on `127.0.0.1`, default `8000`; change it only for a second Chilli |
 | Model provider | `anthropic` or `openai` (any OpenAI-compatible server) |
 | Model | empty for Claude means `claude-sonnet-5-5`; for `openai` a model that can read images |
 | API key | typed without echo; empty is fine for a local server without keys |
@@ -198,6 +199,7 @@ Run inside the api container (`docker compose exec api python -m app.<name>`). W
 | `app.reprocess [ids...] [--apply]` | process again links that were saved without content |
 | `app.refetch [--apply]` | fetch the page copy for links that have none |
 | `app.dedupe [--apply]` | find and merge duplicates in existing saves |
+| `app.curator [--groups \| --apply] [--max-topics N]` | group saves into topics and write topic notes ([details](../dev/34-curator.md)) |
 | `app.export` | the ZIP export above |
 
 Processing that failed is stored in the `error` column and not retried automatically (so a broken
