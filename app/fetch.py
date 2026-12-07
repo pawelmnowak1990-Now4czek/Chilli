@@ -30,7 +30,7 @@ TIMEOUT_SECONDS = 20
 # The most redirects followed for one fetch (httpx's own default is 20).
 MAX_REDIRECTS = 10
 # Version shown in the User-Agent header.
-VERSION = "0.1"
+VERSION = "0.2"
 
 
 def user_agent(public_url: str) -> str:

@@ -67,7 +67,7 @@ Try it with demo data first: `docker compose exec api python -m app.demo_seed --
 
 ## Status
 
-v0.1, early. Tested live with Claude (Anthropic); the OpenAI-compatible adapter, local models and the
+v0.2, early. Tested live with Claude (Anthropic); the OpenAI-compatible adapter, local models and the
 ChatGPT connector are covered by tests only so far. Feedback and reports of what works are welcome via
 [issues](https://github.com/pawelmnowak1990-Now4czek/chilli/issues).
 
