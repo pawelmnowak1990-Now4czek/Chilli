@@ -81,7 +81,7 @@ jobs:
           done
           curl -fsS http://localhost:8000/health | grep '"db":"ok"'
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/capture \
-            -H 'Authorization: Bearer ci-token' -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $(grep ^CAPTURE_TOKEN= .env | cut -d= -f2)" -H 'Content-Type: application/json' \
             -d '{"text": "CI smoke test"}')
           test "$code" = 202
           count=$(docker compose exec -T db psql -U chilli -d chilli -tAc 'SELECT count(*) FROM saves')
