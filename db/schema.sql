@@ -226,3 +226,66 @@ LANGUAGE sql STABLE AS $$
     ORDER BY p.name
     LIMIT 1
 $$;
+
+-- Stage 7c: searches that found nothing close (app/search_misses.py). Only written when
+-- LOG_SEARCH_MISSES=true, because it stores the text of the owner's questions.
+-- A miss repeated often enough becomes a knowledge gap on the next curator run (gap_id, handled_at).
+CREATE TABLE IF NOT EXISTS search_misses (
+    id             serial PRIMARY KEY,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    query          text NOT NULL,
+    best_distance  real,                   -- cosine distance of the closest save; NULL when no save has a vector
+    embedding      vector(384),            -- of the query ("query:" vector), to group repeats
+    handled_at     timestamptz,            -- when the curator looked at it
+    gap_id         integer REFERENCES knowledge_gaps (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS search_misses_open_idx ON search_misses (created_at) WHERE handled_at IS NULL;
+
+-- Stage 7c: topic notes written by the curator (app/curator.py, app/topics.py): many saves on one
+-- subject turned into one note that an assistant reads instead of ten separate results.
+-- The name is the handle for get_topic, unique regardless of letter case.
+CREATE TABLE IF NOT EXISTS topics (
+    id              serial PRIMARY KEY,
+    name            text NOT NULL,
+    note            text NOT NULL DEFAULT '',        -- Markdown: what Chilli knows on the subject
+    open_questions  text[] NOT NULL DEFAULT '{}',    -- what the saves do not answer
+    locked          boolean NOT NULL DEFAULT false,  -- owner edited the note: the curator only appends
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    curated_at      timestamptz                      -- last note written; NULL = waiting for its first note
+);
+CREATE UNIQUE INDEX IF NOT EXISTS topics_name_idx ON topics (lower(name));
+
+-- Which saves a topic covers. A save belongs to at most one topic (unique save_id), so every
+-- search result can name its topic.
+CREATE TABLE IF NOT EXISTS topic_saves (
+    topic_id  integer NOT NULL REFERENCES topics (id) ON DELETE CASCADE,
+    save_id   uuid NOT NULL REFERENCES saves (id) ON DELETE CASCADE,
+    added_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (topic_id, save_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS topic_saves_save_idx ON topic_saves (save_id);
+
+-- One row per curator run: what it did and how many model calls it cost.
+CREATE TABLE IF NOT EXISTS curator_runs (
+    id              serial PRIMARY KEY,
+    started_at      timestamptz NOT NULL DEFAULT now(),
+    finished_at     timestamptz,
+    saves_assigned  integer NOT NULL DEFAULT 0,
+    topics_written  integer NOT NULL DEFAULT 0,
+    gaps_reported   integer NOT NULL DEFAULT 0,   -- new gaps: outdated saves and repeated search misses
+    gaps_matched    integer NOT NULL DEFAULT 0,   -- open gaps that a topic's save may answer ('candidate')
+    llm_calls       integer NOT NULL DEFAULT 0,   -- every model call, failed ones included
+    error           text
+);
+
+-- Who reported a gap: '' for an assistant over MCP, 'curator' for an outdated save the curator
+-- found, 'search' for a repeated search miss.
+ALTER TABLE knowledge_gaps ADD COLUMN IF NOT EXISTS client text NOT NULL DEFAULT '';
+
+-- Saves the curator offered to the model for grouping and that were left without a topic. The next run
+-- offers never-offered saves first, then the ones offered longest ago, so saves that fit no topic
+-- cannot keep the rest out of the size-limited prompt forever.
+CREATE TABLE IF NOT EXISTS curator_offers (
+    save_id     uuid PRIMARY KEY REFERENCES saves (id) ON DELETE CASCADE,
+    offered_at  timestamptz NOT NULL DEFAULT now()
+);

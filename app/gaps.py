@@ -71,9 +71,11 @@ def report_gap(
     suggestion: str = "",
     save_id: str | None = None,
     project: str | None = None,
+    client: str = "",
 ) -> dict[str, Any]:
     """Stores a gap, or counts a repeat of an open one. Returns the gap with `repeated`
-    (true = an existing gap was reported again)."""
+    (true = an existing gap was reported again). `client`: '' for an assistant, 'search' for a
+    repeated search miss (app/curator.py)."""
     question = question.strip()
     if not question:
         raise ValueError("question is empty")
@@ -111,10 +113,10 @@ def report_gap(
         gap_id, repeated = repeat[0], True
     else:
         row = conn.execute(
-            """INSERT INTO knowledge_gaps (question, kind, context, suggestion, save_id, project_id, embedding)
-               VALUES (%s, %s, %s, %s, %s, %s, %s::vector)
+            """INSERT INTO knowledge_gaps (question, kind, context, suggestion, save_id, project_id, embedding, client)
+               VALUES (%s, %s, %s, %s, %s, %s, %s::vector, %s)
                RETURNING id""",
-            (question, kind, context, suggestion, save_uuid, project_id, vector),
+            (question, kind, context, suggestion, save_uuid, project_id, vector, client),
         ).fetchone()
         assert row is not None
         gap_id, repeated = row[0], False
@@ -186,5 +188,46 @@ def match_new_save(conn: psycopg.Connection, save_id: UUID, max_distance: float)
              AND g.embedding <=> s.embedding <= %(max_distance)s
            RETURNING g.id""",
         {"save_id": save_id, "max_distance": max_distance},
+    ).fetchall()
+    return [row[0] for row in rows]
+
+
+def report_outdated(conn: psycopg.Connection, save_id: UUID, question: str, question_vector: list[float]) -> bool:
+    """A 'stale' gap from the curator about one save. At most one per save, whatever its status: the
+    curator sees the same save again on every rewrite of its topic, and a dismissed gap stays dismissed.
+    Returns whether a new gap was stored."""
+    exists = conn.execute(
+        "SELECT 1 FROM knowledge_gaps WHERE client = 'curator' AND save_id = %s", (save_id,)
+    ).fetchone()
+    if exists is not None:
+        return False
+    conn.execute(
+        """INSERT INTO knowledge_gaps (question, kind, save_id, embedding, client)
+           VALUES (%s, 'stale', %s, %s::vector, 'curator')""",
+        (question.strip()[:MAX_QUESTION_CHARS], save_id, _vector_text(question_vector)),
+    )
+    return True
+
+
+def match_topic_saves(conn: psycopg.Connection, topic_id: int, max_distance: float) -> list[int]:
+    """Like match_new_save, for gaps reported after the saves of a topic were processed: an open gap
+    within `max_distance` of any save of the topic becomes a 'candidate', with the nearest save in
+    closed_by. Only ever 'candidate', never closed: the owner confirms."""
+    rows = conn.execute(
+        """UPDATE knowledge_gaps g
+           SET status = 'candidate', closed_by = nearest.save_id
+           FROM (
+               SELECT DISTINCT ON (g2.id) g2.id AS gap_id, s.id AS save_id
+               FROM knowledge_gaps g2
+               JOIN topic_saves ts ON ts.topic_id = %(topic_id)s
+               JOIN saves s ON s.id = ts.save_id
+               WHERE g2.status = 'open' AND g2.embedding IS NOT NULL AND s.embedding IS NOT NULL
+                 AND s.duplicate_of IS NULL
+                 AND g2.embedding <=> s.embedding <= %(max_distance)s
+               ORDER BY g2.id, g2.embedding <=> s.embedding
+           ) AS nearest
+           WHERE g.id = nearest.gap_id
+           RETURNING g.id""",
+        {"topic_id": topic_id, "max_distance": max_distance},
     ).fetchall()
     return [row[0] for row in rows]

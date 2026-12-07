@@ -16,9 +16,12 @@ STATUSES = ("nowy", "przejrzany", "wykorzystany", "archiwum")
 # Columns returned in result lists (without the long content_text, so we do not flood the conversation).
 # own_project: the project whose own site the save comes from (db/schema.sql, app/own_sites.py),
 # NULL for an ordinary find. Every list shows it, so an assistant can tell the owner's own pages apart.
+# topic: the name of the curator's topic note the save belongs to (app/topics.py), NULL when none,
+# so an assistant can open the whole note with get_topic instead of reading saves one by one.
 LIST_COLUMNS = (
     "s.id, s.created_at, s.source_type, s.title, s.summary, s.kind, s.tags, s.source_app, s.url, s.status, "
-    "own_project(s.url) AS own_project"
+    "own_project(s.url) AS own_project, "
+    "(SELECT t.name FROM topic_saves ts JOIN topics t ON t.id = ts.topic_id WHERE ts.save_id = s.id) AS topic"
 )
 
 # The same expression as in the saves_fts_idx index (db/schema.sql). It must be identical,

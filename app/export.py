@@ -5,7 +5,9 @@ Inside:
   from the text, and in JSON it would take the most space) plus project ratings (`projects`),
 - markdown/<date>-<title>-<id>.md: every save as a note to read or to drop into another
   tool (Obsidian, Notion); the image is linked with a relative path,
-- images/<id>.webp: the stored copies of screenshots.
+- images/<id>.webp: the stored copies of screenshots,
+- topics.json and topics/<name>.md: the curator's topic notes (app/curator.py), each with the
+  saves it covers, linked to their Markdown notes.
 
 Running on the server (the file lands in the host's current directory):
     docker compose exec -T api python -m app.export > chilli-export.zip
@@ -23,6 +25,8 @@ from typing import IO, Any
 
 import psycopg
 from psycopg.rows import dict_row
+
+from app import topics
 
 # All columns except the vector. An explicit list, so that a new column does not slip into the export by accident.
 EXPORT_COLUMNS = """id, created_at, source_type, image_path, url, source_app, title, summary,
@@ -90,6 +94,22 @@ def _ratings(conn: psycopg.Connection) -> dict[str, list[dict[str, Any]]]:
     return grouped
 
 
+def topic_to_markdown(topic: dict[str, Any], save_files: dict[str, tuple[str, str]]) -> str:
+    """One topic note: the curator's Markdown, open questions, and links to the notes of its saves.
+    save_files: save id -> (title, Markdown file name in markdown/)."""
+    lines = [f"# {topic['name']}", ""]
+    if topic["note"]:
+        lines += [topic["note"], ""]
+    if topic["open_questions"]:
+        lines += ["## Open questions", ""] + [f"- {q}" for q in topic["open_questions"]] + [""]
+    lines += ["## Saves", ""]
+    for save_id in topic["saves"]:
+        title, file_name = save_files.get(save_id, ("(missing)", ""))
+        # Topic notes live in topics/, save notes in markdown/: hence "../".
+        lines.append(f"- [{title or '(untitled)'}](../markdown/{file_name})" if file_name else f"- {save_id}")
+    return "\n".join(lines) + "\n"
+
+
 def write_export(conn: psycopg.Connection, out: IO[bytes]) -> int:
     """Writes the ZIP to `out` (a file or a stream). Returns the number of exported saves."""
     with conn.cursor(row_factory=dict_row) as cur:
@@ -100,8 +120,10 @@ def write_export(conn: psycopg.Connection, out: IO[bytes]) -> int:
         )
         rows = cur.fetchall()
     ratings = _ratings(conn)
+    topic_rows = topics.all_for_export(conn)
 
     records = []
+    save_files: dict[str, tuple[str, str]] = {}
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for row in rows:
             local_date = row.pop("local_date")
@@ -116,9 +138,13 @@ def write_export(conn: psycopg.Connection, out: IO[bytes]) -> int:
             else:
                 record["image_file"] = None
             records.append(record)
-            name = f"markdown/{local_date}-{slugify(record['title'] or '')}-{record['id'][:8]}.md"
-            archive.writestr(name, to_markdown(record))
+            file_name = f"{local_date}-{slugify(record['title'] or '')}-{record['id'][:8]}.md"
+            archive.writestr(f"markdown/{file_name}", to_markdown(record))
+            save_files[record["id"]] = (record["title"] or "", file_name)
         archive.writestr("saves.json", json.dumps(records, ensure_ascii=False, indent=2))
+        for topic in topic_rows:
+            archive.writestr(f"topics/{slugify(topic['name'])}.md", topic_to_markdown(topic, save_files))
+        archive.writestr("topics.json", json.dumps(topic_rows, ensure_ascii=False, indent=2))
     return len(records)
 
 

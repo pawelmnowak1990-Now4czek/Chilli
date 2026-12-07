@@ -17,7 +17,7 @@ from uuid import UUID
 import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from app import db, embeddings, feeds, gaps, language, processing, projects, recall, search
+from app import db, embeddings, feeds, gaps, language, processing, projects, recall, search, search_misses, topics
 from app.config import settings
 from app.mcp_auth import MCP_PATH, McpAuth
 from app.public_url import LOCAL_HOSTS, mcp_allowed_hosts, mcp_allowed_origins
@@ -46,7 +46,11 @@ feed_highlights gives entries rated 7+, save_feed_entry turns an entry into a re
 Knowledge gaps: when you look in Chilli for something {owner} could expect to be there and do not find it, \
 or find a save that is wrong or out of date, report it with report_gap (one sentence, what you looked for). \
 Do not fix or rewrite saves yourself. A later save that may answer a gap shows up in \
-list_gaps(status='candidate'); resolve_gap closes or dismisses a gap when {owner} says so."""
+list_gaps(status='candidate'); resolve_gap closes or dismisses a gap when {owner} says so.
+
+Topic notes: a curator groups saves on one subject into a note. Search results name their topic; \
+get_topic gives the whole note (summary, open questions, its saves), list_topics lists them. \
+Prefer the note over reading many single saves. Notes are written only by the curator."""
 
 
 def build_instructions(owner: str) -> str:
@@ -70,9 +74,22 @@ async def search_saves(query: str, limit: int = 10, status: str | None = None) -
     def run() -> list[dict[str, Any]]:
         vector = embeddings.embed_query(query)
         with db.connect() as conn:
-            return search.search_saves(conn, query, vector, limit=min(limit, 50), status=status)
+            results = search.search_saves(conn, query, vector, limit=min(limit, 50), status=status)
+        if settings.log_search_misses:
+            _log_miss_quietly(query, vector)
+        return results
 
     return await anyio.to_thread.run_sync(run)
+
+
+def _log_miss_quietly(query: str, vector: list[float]) -> None:
+    """Search misses (LOG_SEARCH_MISSES) are an extra: a failure is logged, without the query text,
+    and the search answer goes out anyway."""
+    try:
+        with db.connect() as conn:
+            search_misses.log_if_miss(conn, query, vector, settings.gap_match_distance)
+    except Exception as error:
+        log.warning("could not log a search miss: %s", type(error).__name__)
 
 
 @server.tool()
@@ -341,6 +358,32 @@ async def resolve_gap(gap_id: int, status: str, save_id: str | None = None) -> d
             return gaps.resolve_gap(conn, gap_id, status, save_id)
 
     return await anyio.to_thread.run_sync(run)
+
+
+@server.tool()
+async def list_topics(limit: int = 30) -> list[dict[str, Any]]:
+    """Topic notes written by the curator: name, number of saves, open questions, when last written."""
+
+    def run() -> list[dict[str, Any]]:
+        with db.connect() as conn:
+            return topics.list_topics(conn, limit=min(limit, 100))
+
+    return await anyio.to_thread.run_sync(run)
+
+
+@server.tool()
+async def get_topic(name: str) -> dict[str, Any]:
+    """A whole topic note: what the saves say on the subject (Markdown), open questions,
+    and its saves (id, title, URL), newest first. The name as in list_topics, any letter case."""
+
+    def run() -> dict[str, Any] | None:
+        with db.connect() as conn:
+            return topics.get_topic(conn, name)
+
+    topic = await anyio.to_thread.run_sync(run)
+    if topic is None:
+        raise ValueError(f"no topic {name!r} (see list_topics)")
+    return topic
 
 
 def build_app() -> McpAuth:

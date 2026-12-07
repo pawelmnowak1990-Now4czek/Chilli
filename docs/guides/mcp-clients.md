@@ -78,6 +78,8 @@ Read only:
 | `list_feeds()` | Subscribed RSS feeds with counts and the last fetch. |
 | `feed_highlights(days, min_score, limit)` | New RSS entries rated at least `min_score`, not saved yet. |
 | `list_gaps(status, project, limit)` | Knowledge gaps: what assistants looked for and did not find. `candidate` = a newer save may answer it. |
+| `list_topics(limit)` | Topic notes the curator wrote: name, number of saves, open questions. |
+| `get_topic(name)` | One topic note in full: what its saves say, open questions, and the saves themselves. |
 
 Change something:
 
@@ -100,6 +102,11 @@ there and finds nothing (or finds a save that is wrong or out of date), it calls
 is called for it. When you later save something close in meaning to an open gap, the gap becomes a
 `candidate`, and the daily digest asks you whether it is answered. Say "yes, close it" and the
 assistant calls `resolve_gap`. A gap is never closed without you.
+
+Topic notes come from the curator, which you run on the server: `python -m app.curator` shows what it
+would do for free, `--groups` shows the topics it proposes (one model call), and `--apply` writes the
+notes. Search results then name their `topic`, and assistants can read the whole note with `get_topic`.
+Assistants never edit notes. See [docs/dev/34-curator.md](../dev/34-curator.md) for the details and costs.
 
 Start by describing your projects: "Add a Chilli project 'Garden' about growing vegetables on a balcony",
 then `python -m app.rerate --apply` on the server rates existing saves against it.

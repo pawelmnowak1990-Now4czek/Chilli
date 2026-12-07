@@ -3,10 +3,11 @@
 import json
 import re
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
-from app import link_analysis, mcp_server, relevance, vision
+from app import curator_llm, link_analysis, mcp_server, relevance, vision
 from app.config import settings
 from app.relevance import Project
 
@@ -26,8 +27,13 @@ def model_facing_texts() -> dict[str, str]:
         "rating system": relevance.system_prompt("English", "the owner"),
         "rating user": relevance.build_prompt("t", "s", ["a"], "c", [project]),
         "mcp instructions": mcp_server.build_instructions("the owner"),
+        "curator grouping system": curator_llm.GROUPING_SYSTEM.format(owner="the owner", min_saves=3, language="English"),
+        "curator grouping user": curator_llm.grouping_prompt([curator_llm.SaveItem(id=uuid4(), title="t", tags=["a"])], ["Garden"]),
+        "curator note system": curator_llm.NOTE_SYSTEM.format(owner="the owner", language="English"),
+        "curator note user": curator_llm.note_prompt("Garden", "", [curator_llm.SaveItem(id=uuid4(), title="t", summary="s")]),
     }
-    for schema in (vision.SaveAnalysis, link_analysis.LinkAnalysis, relevance.RelevanceRating):
+    for schema in (vision.SaveAnalysis, link_analysis.LinkAnalysis, relevance.RelevanceRating,
+                   curator_llm.Grouping, curator_llm.TopicNote):
         texts[f"schema {schema.__name__}"] = json.dumps(schema.model_json_schema(), ensure_ascii=False)
     return texts
 
@@ -106,3 +112,8 @@ def test_settings_are_read_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None
     capture = Capture(relevance.RelevanceRating(matches=[]))
     relevance.rate_save("t", "s", [], "c", [Project(id=1, name="G", description="d")], provider=capture)
     assert "in German." in capture.system and capture.system.startswith("Ana saves")
+
+
+@pytest.mark.parametrize("template", [curator_llm.GROUPING_SYSTEM, curator_llm.NOTE_SYSTEM])
+def test_curator_prompts_name_the_output_language(template: str) -> None:
+    assert "in Polish" in template.format(owner="the owner", min_saves=3, language="Polish")
