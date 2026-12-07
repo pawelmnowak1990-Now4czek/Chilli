@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from app import language, topics
 from app.config import settings
+from app.untrusted import UNTRUSTED_CONTENT
 from app.llm import LLMProvider, TextPart
 
 MAX_OPEN_QUESTIONS = 5
@@ -91,7 +92,8 @@ Rules:
 - Put a save into an existing topic when it fits; copy the existing name exactly.
 - Make a new topic only for at least {min_saves} saves on one clear subject.
 - Each save goes into at most one topic. Leave out saves that fit nowhere.
-- Name new topics in {language}, 2-5 words, specific (e.g. "Window functions in SQL", not "Programming")."""
+- Name new topics in {language}, 2-5 words, specific (e.g. "Window functions in SQL", not "Programming").
+""" + UNTRUSTED_CONTENT
 
 NOTE_SYSTEM = """You write a topic note in {owner}'s personal knowledge base, from the saves on that topic. \
 An AI assistant will read the note instead of the separate saves.
@@ -100,7 +102,8 @@ Write in {language}:
 - note: Markdown, at most about 200 words. What the saves say on the subject: facts, advice, tools, \
 links between them. Cite the saves you use as [number]. Do not add knowledge that is not in the saves.
 - open_questions: up to 5 questions on the subject that the saves leave open.
-- outdated: saves that are clearly out of date or contradict another save, with a reason. Usually empty."""
+- outdated: saves that are clearly out of date or contradict another save, with a reason. Usually empty.
+""" + UNTRUSTED_CONTENT
 
 
 def grouping_prompt(items: list[SaveItem], existing: list[str]) -> str:

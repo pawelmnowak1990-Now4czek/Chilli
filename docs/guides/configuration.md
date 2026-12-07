@@ -60,6 +60,7 @@ How structured output works with OpenAI-compatible servers, and what is untested
 | `MAX_UPLOAD_MB` | `15` | Largest accepted image. The web server allows 25 MB. |
 | `RELATED_MAX_DISTANCE` | `0.15` | Largest cosine distance at which a save counts as related to the page open in the extension. Lower = fewer, more accurate. |
 | `FEED_POLL_HOURS` | `6` | How often RSS feeds are fetched; `0` turns it off. |
+| `FETCH_PRIVATE_ADDRESSES` | `false` | Whether saved links and feeds may point to private, loopback or link-local addresses (home network, other containers, cloud metadata). Off, such a link and any redirect to such an address is refused, and the save records the error. Turn on only to save pages from your own network. |
 | `GAP_MATCH_DISTANCE` | `0.15` | Largest cosine distance at which a new save is offered as a possible answer to an open knowledge gap. Same scale as `RELATED_MAX_DISTANCE`. |
 | `CURATOR_MODEL` | empty | Model for the curator (`python -m app.curator`); empty = the text model (`LLM_MODEL`). A cheaper model keeps the cost down. |
 | `CURATOR_MAX_TOPICS` | `10` | Hard limit on model calls in one curator run (grouping and notes together), so the cost limit. Override once with `--max-topics`. |

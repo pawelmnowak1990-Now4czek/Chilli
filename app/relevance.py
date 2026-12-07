@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from app import language
 from app.config import settings
+from app.untrusted import UNTRUSTED_CONTENT
 from app.llm import LLMProvider, LLMRefusal, TextPart
 from app.llm import factory
 
@@ -52,7 +53,8 @@ Write each reason in {language}."""
 
 def system_prompt(language_name: str, owner: str) -> str:
     """The system prompt for a given output language ("Polish") and owner label ("the owner")."""
-    return SYSTEM_PROMPT_TEMPLATE.format(language=language_name, owner=owner, owner_capitalized=owner[:1].upper() + owner[1:])
+    prompt = SYSTEM_PROMPT_TEMPLATE.format(language=language_name, owner=owner, owner_capitalized=owner[:1].upper() + owner[1:])
+    return prompt + "\n" + UNTRUSTED_CONTENT
 
 
 @dataclass

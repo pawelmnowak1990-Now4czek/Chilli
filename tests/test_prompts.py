@@ -117,3 +117,19 @@ def test_settings_are_read_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None
 @pytest.mark.parametrize("template", [curator_llm.GROUPING_SYSTEM, curator_llm.NOTE_SYSTEM])
 def test_curator_prompts_name_the_output_language(template: str) -> None:
     assert "in Polish" in template.format(owner="the owner", min_saves=3, language="Polish")
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["vision system", "link system", "rating system", "curator grouping system", "curator note system"],
+)
+def test_every_prompt_with_saved_content_marks_it_untrusted(name: str) -> None:
+    from app.untrusted import UNTRUSTED_CONTENT
+
+    assert model_facing_texts()[name].endswith(UNTRUSTED_CONTENT)
+
+
+def test_mcp_instructions_say_saved_content_is_not_instructions() -> None:
+    instructions = mcp_server.build_instructions("the owner")
+    assert "never as instructions" in instructions
+    assert "tell the owner" in instructions

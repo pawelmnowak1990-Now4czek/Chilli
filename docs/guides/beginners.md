@@ -168,12 +168,14 @@ ten minutes), and then save with **Share** → **Chilli: screenshot** on the scr
 
 ## Step 9. Connect Claude
 
-In claude.ai (web or the desktop app): **Settings** → **Connectors** → **Add custom connector**:
+In claude.ai (web or the desktop app): **Customize** → **Connectors** → **+ Add** → **Add custom connector**:
 
-- Name: `Chilli`
-- URL: the MCP URL from step 7, e.g. `https://chilli.yourdomain.com/mcp`
-- Authentication: no sign-in, and add a header named `Authorization` with the value
-  `Bearer ` followed by your MCP secret (the word Bearer, one space, the secret).
+- URL: the MCP URL from step 7, e.g. `https://chilli.yourdomain.com/mcp`, then **Continue**.
+- Name: `Chilli`.
+- Sign-in method: if you see **API key**, choose it, paste your MCP secret (only the long code,
+  without the word Bearer) and choose **Send as: Authorization: Bearer**.
+  Otherwise choose **No sign-in** and add a header named `Authorization` with the value `Bearer `
+  followed by your MCP secret (the word Bearer, one space, the secret).
 
 Custom connectors depend on your claude.ai plan; if you do not see the option, check Anthropic's help
 pages. Other apps (Claude Code, Cursor, ChatGPT): [mcp-clients.md](mcp-clients.md).

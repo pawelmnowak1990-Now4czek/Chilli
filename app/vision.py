@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from app import language
 from app.config import settings
+from app.untrusted import UNTRUSTED_CONTENT
 from app.llm import ImagePart, LLMProvider, LLMRefusal, TextPart
 from app.llm import factory
 
@@ -51,7 +52,7 @@ USER_TEXT = "Describe this screenshot."
 
 def system_prompt(language_name: str, owner: str) -> str:
     """The system prompt for a given output language ("Polish") and owner label ("the owner")."""
-    return SYSTEM_PROMPT_TEMPLATE.format(language=language_name, owner=owner)
+    return SYSTEM_PROMPT_TEMPLATE.format(language=language_name, owner=owner) + "\n" + UNTRUSTED_CONTENT
 
 
 class VisionRefusal(LLMRefusal):

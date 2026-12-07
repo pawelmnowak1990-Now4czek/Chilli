@@ -292,10 +292,11 @@ echo "  Capture token (header Authorization: Bearer ...): $CAPTURE_TOKEN"
 echo
 echo "  MCP server URL (Claude, ChatGPT, Cursor...): $BASE/mcp"
 echo "  MCP header: Authorization: Bearer $MCP_SECRET"
-echo "  In claude.ai: Settings > Connectors > Add custom connector, the URL above, authentication \"No sign-in\","
-echo "  and the header above as a custom header (with OAuth chosen, Authorization is reserved)."
+echo "  In claude.ai: Customize > Connectors > + Add > Add custom connector, the URL above, then either"
+echo "  sign-in method \"API key\" with the secret above (without \"Bearer\"), Send as \"Authorization: Bearer\","
+echo "  or \"No sign-in\" with the MCP header above as a request header (not OAuth: it reserves Authorization)."
 echo
 echo "Next: shortcuts/README.md for the phone (iPhone or Android), extension/ for the browser."
 if [ "$LLM_PROVIDER" = "openai" ] && [ "${LLM_BASE_URL#*host.docker.internal}" != "$LLM_BASE_URL" ]; then
-    echo "Note: on Linux, host.docker.internal needs extra_hosts on the api service (docs/dev/17-llm-provider.md)."
+    echo "Note: on Linux, host.docker.internal needs extra_hosts on the api service (docs/guides/configuration.md, section Model)."
 fi

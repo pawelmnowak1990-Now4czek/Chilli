@@ -12,12 +12,17 @@ read and change your saves, so treat it like a password. The server answers only
 
 ## claude.ai (web, desktop and mobile apps)
 
-Settings → **Connectors** → **Add custom connector**:
+**Customize** → **Connectors** → **+ Add** → **Add custom connector**:
 
-- Name: `Chilli`
-- URL: `https://chilli.example.com/mcp`
-- Authentication: **No sign-in**, then add the header `Authorization` with the value `Bearer <MCP_SECRET>`.
-  (With an OAuth option selected, the `Authorization` header is reserved for OAuth.)
+- URL: `https://chilli.example.com/mcp`, then **Continue**; name: `Chilli`.
+- Sign-in method, depending on which form your account shows:
+  - **API key**: paste the `MCP_SECRET` (without `Bearer`) and choose **Send as: Authorization: Bearer**,
+    which adds the `Bearer ` prefix for you;
+  - **No sign-in**: add a request header `Authorization` with the value `Bearer <MCP_SECRET>`.
+  Do not pick OAuth: then the `Authorization` header is reserved for OAuth.
+
+Claude connects from Anthropic's servers, not from your computer, so Chilli must be reachable from the
+internet on port 443 (no `:8443`-style port in the URL). Free plans allow one custom connector.
 
 The connector then works in every chat, in the Claude desktop and mobile apps of the same account,
 and in scheduled tasks (see [digests.md](digests.md)). Try: "Search Chilli for what I saved about pricing pages."
