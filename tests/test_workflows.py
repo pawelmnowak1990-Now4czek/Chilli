@@ -51,3 +51,31 @@ def test_release_pushes_the_image_to_ghcr_on_version_tags() -> None:
     assert meta["with"]["images"] == "ghcr.io/${{ github.repository }}"
     build = next(s for s in job_steps if s.get("uses", "").startswith("docker/build-push-action"))
     assert build["with"]["push"] is True
+
+
+def test_ci_builds_the_docker_image_without_pushing_it() -> None:
+    """A pull request that breaks the Dockerfile must go red before it reaches a release tag."""
+    ci = load("ci.yml")
+    assert "pull_request" in ci["on"]
+    job_steps = steps(ci["jobs"]["image"])
+    build = next(s for s in job_steps if s.get("uses", "").startswith("docker/build-push-action"))
+    assert build["with"]["push"] is False
+    # The image is loaded into the local Docker so the smoke test below can start it.
+    assert build["with"]["load"] is True
+    # Layer cache: the Dockerfile downloads the embedding model (about 120 MB) on every cold build.
+    assert build["with"]["cache-from"] == "type=gha"
+
+
+def test_ci_smoke_tests_the_compose_stack() -> None:
+    """The built image is started with the real docker-compose.yml and must answer /health and /capture."""
+    runs = " ".join(s.get("run", "") for s in steps(load("ci.yml")["jobs"]["image"]))
+    assert "docker compose up" in runs
+    assert "/health" in runs and "/capture" in runs
+    assert "docker compose down" in runs
+
+
+def test_ci_enforces_a_coverage_floor() -> None:
+    runs = " ".join(s.get("run", "") for s in steps(load("ci.yml")["jobs"]["tests"]))
+    assert "--cov=app" in runs
+    assert "--cov-fail-under=" in runs
+    assert "pytest-cov" in (WORKFLOWS.parent.parent / "requirements-dev.txt").read_text()

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -221,3 +222,110 @@ def test_braki_przez_mcp(mcp: TestClient, db_conn: psycopg.Connection, monkeypat
 
     bad = call(mcp, "report_gap", {"question": "q", "kind": "zły"})
     assert bad.get("isError") is True
+
+
+# --- Reading and changing single saves ---
+
+
+def insert_save(conn: psycopg.Connection, title: str) -> str:
+    return str(conn.execute(
+        """INSERT INTO saves (source_type, title, summary, content_text, processed_at)
+           VALUES ('link', %s, 'summary', 'full text', now()) RETURNING id""",
+        (title,),
+    ).fetchone()[0])
+
+
+def test_get_save_returns_the_save_with_project_ratings(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    save_id = insert_save(db_conn, "Window functions")
+    project_id = db_conn.execute("INSERT INTO projects (name) VALUES ('Glami BI') RETURNING id").fetchone()[0]
+    db_conn.execute("INSERT INTO save_projects (save_id, project_id, score, reason) VALUES (%s, %s, 8, 'SQL')",
+                    (save_id, project_id))
+    initialize(mcp)
+    result = call(mcp, "get_save", {"save_id": save_id})
+    assert result.get("isError") is not True, result
+    text = json.dumps(result, ensure_ascii=False)
+    assert "Window functions" in text and "Glami BI" in text
+
+
+def test_get_save_of_an_unknown_id_is_an_error(mcp: TestClient) -> None:
+    initialize(mcp)
+    result = call(mcp, "get_save", {"save_id": "00000000-0000-0000-0000-000000000000"})
+    assert result.get("isError") is True
+
+
+def test_list_recent_filters_by_status(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    insert_save(db_conn, "Fresh one")
+    used = insert_save(db_conn, "Used one")
+    db_conn.execute("UPDATE saves SET status = 'wykorzystany' WHERE id = %s", (used,))
+    initialize(mcp)
+    text = json.dumps(call(mcp, "list_recent", {"status": "nowy"}), ensure_ascii=False)
+    assert "Fresh one" in text and "Used one" not in text
+
+
+def test_set_status_changes_status_and_note(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    save_id = insert_save(db_conn, "Useful")
+    initialize(mcp)
+    result = call(mcp, "set_status", {"save_id": save_id, "status": "wykorzystany", "note": "used in a report"})
+    assert result.get("isError") is not True, result
+    row = db_conn.execute("SELECT status, note FROM saves WHERE id = %s", (save_id,)).fetchone()
+    assert row == ("wykorzystany", "used in a report")
+    missing = call(mcp, "set_status", {"save_id": "00000000-0000-0000-0000-000000000000", "status": "archiwum"})
+    assert missing.get("isError") is True
+
+
+# --- Feed tools that start background work ---
+
+
+def test_add_feed_stores_entries_and_rates_in_the_background(
+    mcp: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import feeds
+
+    rss = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>Data blog</title>
+      <item><guid>a</guid><title>SQL tips</title><link>https://blog.example.com/a</link></item>
+    </channel></rss>"""
+    original = feeds.add_feed
+    monkeypatch.setattr(feeds, "add_feed", lambda conn, url: original(conn, url, download=lambda u: rss))
+    polled: list[int] = []
+    monkeypatch.setattr(feeds, "poll_one_in_own_connection", polled.append)
+
+    initialize(mcp)
+    result = call(mcp, "add_feed", {"url": "https://blog.example.com/feed.xml"})
+    assert result.get("isError") is not True, result
+    feed_id = db_conn.execute("SELECT id FROM feeds WHERE title = 'Data blog'").fetchone()[0]
+    assert db_conn.execute("SELECT count(*) FROM feed_entries WHERE feed_id = %s", (feed_id,)).fetchone()[0] == 1
+    # The rating thread is started with the new feed's id (and returns at once here).
+    for _ in range(50):
+        if polled:
+            break
+        time.sleep(0.02)
+    assert polled == [feed_id]
+
+
+def test_save_feed_entry_creates_a_link_save_and_processes_it(
+    mcp: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import processing
+
+    feed_id = db_conn.execute("INSERT INTO feeds (url, title) VALUES ('https://b.example/rss', 'Blog') RETURNING id"
+                              ).fetchone()[0]
+    entry_id = db_conn.execute(
+        "INSERT INTO feed_entries (feed_id, entry_key, url, title) VALUES (%s, 'a', 'https://b.example/a', 'Post')"
+        " RETURNING id",
+        (feed_id,),
+    ).fetchone()[0]
+    processed: list[Any] = []
+    monkeypatch.setattr(processing, "process_save", processed.append)
+
+    initialize(mcp)
+    result = call(mcp, "save_feed_entry", {"entry_id": entry_id})
+    assert result.get("isError") is not True, result
+    save_id = db_conn.execute("SELECT save_id FROM feed_entries WHERE id = %s", (entry_id,)).fetchone()[0]
+    assert db_conn.execute("SELECT source_type, url FROM saves WHERE id = %s", (save_id,)).fetchone() == (
+        "link", "https://b.example/a")
+    for _ in range(50):
+        if processed:
+            break
+        time.sleep(0.02)
+    assert processed == [save_id]
+    assert call(mcp, "save_feed_entry", {"entry_id": 999999}).get("isError") is True

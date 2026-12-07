@@ -1,4 +1,5 @@
-# Tests and a secret scan on every push and pull request.
+# Tests with a coverage floor, a Docker image build with a smoke test, and a secret scan
+# on every push and pull request.
 name: CI
 
 on:
@@ -35,8 +36,64 @@ jobs:
         run: pip install -r requirements.txt -r requirements-dev.txt
 
       # pgserver starts a temporary Postgres 16 with pgvector, so no database service is needed.
+      # The coverage floor sits a little under the measured total, so a change that drops tests
+      # for a whole module goes red while normal changes do not.
       - name: Test
-        run: pytest -q
+        run: pytest -q --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=94
+
+  image:
+    runs-on: ubuntu-latest
+    env:
+      # docker compose names the image of a service with `build:` <project>-<service>, so the image
+      # built below as chilli-api is the one `docker compose up --no-build` starts.
+      COMPOSE_PROJECT_NAME: chilli
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Build only, never push: publishing happens in release.yml on a version tag.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: chilli-api:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Start the image next to Postgres with the real docker-compose.yml and throwaway secrets,
+      # then check that the service answers, reaches the database and accepts a save.
+      # No model key is set: processing of the test save fails in the background, which is fine here.
+      - name: Smoke test
+        run: |
+          cat > .env <<'ENV'
+          POSTGRES_PASSWORD=ci-db
+          CAPTURE_TOKEN=ci-token
+          MCP_SECRET=ci-mcp
+          PUBLIC_URL=http://localhost:8000
+          FEED_POLL_HOURS=0
+          ENV
+          docker compose up -d --no-build
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health | grep -q '"db":"ok"'; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/health | grep '"db":"ok"'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/capture \
+            -H "Authorization: Bearer $(grep ^CAPTURE_TOKEN= .env | cut -d= -f2)" -H 'Content-Type: application/json' \
+            -d '{"text": "CI smoke test"}')
+          test "$code" = 202
+          count=$(docker compose exec -T db psql -U chilli -d chilli -tAc 'SELECT count(*) FROM saves')
+          test "$count" = 1
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop
+        if: always()
+        run: docker compose down -v
 
   secrets:
     runs-on: ubuntu-latest
