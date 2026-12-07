@@ -82,6 +82,18 @@ class Settings(BaseSettings):
     # against a save), so the same tested value; lower = fewer, more accurate candidates.
     gap_match_distance: float = 0.15
 
+    # Log searches that found nothing close (app/search_misses.py): no full-text hit and no save within
+    # gap_match_distance of the query. Off by default, because it stores the text of the owner's questions.
+    log_search_misses: bool = False
+
+    # Curator (app/curator.py, run by hand with `python -m app.curator`): groups saves into topic notes.
+    # Model for the curator; empty = the text model (LLM_MODEL). A cheaper model keeps the cost down.
+    curator_model: str = ""
+    # Hard limit on model calls in one run (grouping and note writing together): the cost limit.
+    curator_max_topics: int = 10
+    # How many saves a new topic needs before it gets a note.
+    curator_min_saves: int = 3
+
     # How often, in hours, the service fetches subscribed RSS feeds (app/feeds.py). 0 disables it.
     feed_poll_hours: float = 6
 
