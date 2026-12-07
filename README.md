@@ -31,6 +31,8 @@ describes them, and your assistant finds them over MCP.
   and a daily or weekly digest written by a scheduled task.
 - **Knowledge gaps.** When your assistant looks for something and Chilli has nothing, it reports the
   gap (`report_gap`); the next save that answers it is pointed out in your digest.
+- **Topic notes.** A curator groups your saves into topics and writes one short note per topic: what
+  the saves say together, with links back to each save. See [Topic notes](#topic-notes-the-curator).
 - **Your X bookmarks, automatically (optional).** Connect your X account once and every post you bookmark
   on X becomes a save, through the official X API and your own developer app (typically under $1 a month).
 - **Bring your own model.** Anthropic, or any OpenAI-compatible API, including a local model in Ollama.
@@ -80,12 +82,35 @@ License: MIT, see [LICENSE](LICENSE).
 - Hybrid search (full-text plus semantic, with a local embedding model that needs no API).
 - Duplicate merging (a screenshot and a link of the same page become one finding).
 - Usefulness rating per project, "from the archive" recall, reminders, RSS subscriptions rated by project.
+- Topic notes written by the curator (`python -m app.curator`), readable over MCP (`list_topics`, `get_topic`)
+  and included in the export.
 - X bookmarks import (optional): new bookmarks are fetched every 30 minutes and saved like a shared link;
   OAuth 2.0 with your own X app, off unless configured. Guide: [docs/guides/x-bookmarks.md](docs/guides/x-bookmarks.md).
 - "You already have something on this": the browser extension shows related saves for the page you are on.
 - Markdown and JSON export (`python -m app.export`), daily backups (`deploy/backup.sh`).
 - Any model: Claude, or any OpenAI-compatible API (OpenAI, OpenRouter, Gemini, Ollama, LM Studio, vLLM).
 - Descriptions in your language (`CONTENT_LANGUAGE`); transcribed text stays in its original language.
+
+## Topic notes (the curator)
+
+Single saves are easy to find but hard to see together. The curator reads the saves that have no topic
+yet, groups them (one model call for up to 120 saves), and writes a note for each topic: what the saves
+say together and what is still open, each point linked to its save. Saves that look out of date or
+contradict another one are reported as knowledge gaps. Search results then name their topic, and your
+assistant can read the whole note with `get_topic`.
+
+It runs only when you start it, on your server:
+
+```bash
+docker compose exec api python -m app.curator            # preview, free: what it would do
+docker compose exec api python -m app.curator --groups   # proposed topics, one model call, writes nothing
+docker compose exec api python -m app.curator --apply    # assign saves and write the notes
+```
+
+Every model call in a run counts against `CURATOR_MAX_TOPICS` (default 10), so a run costs cents on
+Claude Sonnet and nothing on a local model. Assistants only read notes; they never edit them. A note
+you are happy with can be locked (for now with one SQL `UPDATE`), and new saves are then only listed under it.
+Details: [docs/dev/34-curator.md](docs/dev/34-curator.md).
 
 ## Requirements
 
@@ -129,6 +154,8 @@ the screenshot or the link.
 
 The OpenAI-compatible adapter is covered by tests against a simulated server; real servers differ in
 structured-output support, and small local models read fine print on screenshots less reliably.
+On Linux, `host.docker.internal` (Ollama, LM Studio on the same machine) needs one `extra_hosts` line in
+`docker-compose.yml`, see [configuration](docs/guides/configuration.md#model).
 Reports of what works are welcome. Details: [docs/guides/configuration.md](docs/guides/configuration.md).
 
 ## Guides

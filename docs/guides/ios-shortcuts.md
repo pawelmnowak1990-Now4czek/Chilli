@@ -7,8 +7,8 @@ You need: the capture URL and the `CAPTURE_TOKEN` that `setup.sh` printed (also 
 server: `grep '^CAPTURE_TOKEN=' .env`). Replace `chilli.example.com` with your domain (the host
 from `PUBLIC_URL`).
 
-> **TODO (maintainer):** an importable iCloud link for both Shortcuts will be added here. Until then,
-> build them by hand as below; it takes about five minutes.
+Build them by hand as below; it takes about five minutes. (Importable iCloud links for both
+Shortcuts are planned.)
 
 ## 1. "Chilli: screenshot" on the Action Button
 
