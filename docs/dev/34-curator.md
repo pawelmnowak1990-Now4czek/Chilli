@@ -58,7 +58,9 @@ the other notes written, the error goes into `curator_runs`, and the topic is tr
   (multilingual-e5-small) cannot separate them: same-theme distances 0.12-0.24, different-theme
   0.16-0.26. Average-linkage clustering merged the SQL and app-launch saves at every threshold that
   kept each theme together, for title+summary+content, title+summary, title+tags, tags only and
-  query-prefixed vectors, and also after subtracting the mean vector. So grouping is one model call
+  query-prefixed vectors. After subtracting the mean vector the three themes did separate, but only
+  at one threshold, and there the unrelated keyboard save joined the app-launch group: no stable band
+  to put in a setting. So grouping is one model call
   inside the call limit, and `--groups` is the way to look at proposed topics before `--apply`.
   Two `--groups` runs can differ.
 - **`topic` on every result instead of a `topics` field on `search_saves`.** `search_saves` returns a
@@ -73,8 +75,10 @@ the other notes written, the error goes into `curator_runs`, and the topic is tr
 
 Grouping 120 saves is about 3 000 input tokens; a note about 3 000 in and 1 000 out. With the default
 limit of 10 calls a week that is the plan's estimate: up to about $0.16 a week on Claude Sonnet 5.5,
-less on a cheaper `CURATOR_MODEL`, nothing on a local model. The first run on a big base needs more
-calls: `--apply --max-topics 50` once, then check `llm_calls` in `curator_runs`.
+less on a cheaper `CURATOR_MODEL`, nothing on a local model. One run groups at most 120 saves
+(one grouping call), whatever the limit, so on a big base the first runs go like this: `--apply
+--max-topics 30`, repeated until the preview shows 0 saves without a topic (or only saves that fit
+nowhere), checking `llm_calls` in `curator_runs` as you go.
 
 ## How to run the tests
 

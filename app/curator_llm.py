@@ -5,9 +5,9 @@ copies them reliably. Every answer is checked here before anything is stored, th
 app/relevance.py cleans project names: unknown numbers are dropped, a save goes to one topic only,
 and a new topic needs at least CURATOR_MIN_SAVES saves.
 
-Why the model groups and not the embeddings: on the demo data the local embedding model put the SQL
-saves and the app-launch saves in one group at every distance that kept each theme together
-(see docs/dev/34-curator.md), so a distance threshold cannot be trusted to find topics.
+Why the model groups and not the embeddings: on the demo data no distance threshold on the local
+embeddings gave the three themes cleanly with the unrelated save left alone; plain vectors always merged
+two themes (see docs/dev/34-curator.md), so a threshold cannot be trusted to find topics.
 """
 
 import re
@@ -17,7 +17,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app import language
+from app import language, topics
 from app.config import settings
 from app.llm import LLMProvider, TextPart
 
@@ -136,7 +136,7 @@ def clean_grouping(
     # First merge groups that share a name (any letter case), keeping the first spelling.
     merged: dict[str, tuple[str, list[int]]] = {}
     for group in groups:
-        name = " ".join(group.name.split())
+        name = topics.clean_name(group.name)
         if name:
             _, numbers = merged.setdefault(name.lower(), (name, []))
             numbers += group.items

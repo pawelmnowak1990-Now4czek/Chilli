@@ -41,7 +41,10 @@ def check(conn: psycopg.Connection, query: str, query_vector: list[float], max_d
 
 
 def log_if_miss(conn: psycopg.Connection, query: str, query_vector: list[float], max_distance: float) -> bool:
-    """Stores the query when it is a miss. Returns whether it was stored."""
+    """Stores the query when it is a miss. Returns whether it was stored. A blank query is never stored:
+    it says nothing and could not become a gap (report_gap refuses an empty question)."""
+    if not query.strip():
+        return False
     result = check(conn, query, query_vector, max_distance)
     if not result.is_miss:
         return False

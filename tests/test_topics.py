@@ -84,3 +84,10 @@ def test_export_contains_topic_notes_linked_to_save_notes(db_conn: psycopg.Conne
     assert "Water daily." in note and "- When to sow?" in note
     assert f"(../{save_note})" in note
     assert listed[0]["name"] == "Balcony garden" and listed[0]["saves"] == [str(save)]
+
+
+def test_a_long_name_finds_the_topic_it_created(db_conn: psycopg.Connection) -> None:
+    long_name = "Very long topic name " * 10
+    topic_id = topics.create_topic(db_conn, long_name)
+    assert topics.find_by_name(db_conn, long_name) == topic_id
+    assert topics.get_topic(db_conn, long_name) is not None

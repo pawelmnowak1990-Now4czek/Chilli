@@ -51,3 +51,8 @@ def test_log_if_miss_stores_only_misses(db_conn: psycopg.Connection) -> None:
     assert search_misses.log_if_miss(db_conn, "tomatoes", unit(0), 0.15) is False
     rows = db_conn.execute("SELECT query, handled_at FROM search_misses").fetchall()
     assert rows == [("kubernetes ingress", None)]
+
+
+def test_blank_query_is_never_stored(db_conn: psycopg.Connection) -> None:
+    assert search_misses.log_if_miss(db_conn, "   ", unit(1), 0.15) is False
+    assert db_conn.execute("SELECT count(*) FROM search_misses").fetchone()[0] == 0

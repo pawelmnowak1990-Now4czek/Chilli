@@ -37,7 +37,7 @@ def get_topic(conn: psycopg.Connection, name: str) -> dict[str, Any] | None:
         cur.execute(
             """SELECT id, name, note, open_questions, locked, created_at, curated_at
                FROM topics WHERE lower(name) = lower(%s)""",
-            (name.strip(),),
+            (clean_name(name),),
         )
         topic = cur.fetchone()
         if topic is None:
@@ -56,14 +56,20 @@ def get_topic(conn: psycopg.Connection, name: str) -> dict[str, Any] | None:
     return result
 
 
+def clean_name(name: str) -> str:
+    """The one place topic names are normalised: single spaces, at most MAX_NAME_CHARS characters.
+    Lookups and inserts both use it, so a long name finds the topic it created."""
+    return " ".join(name.split())[:MAX_NAME_CHARS].strip()
+
+
 def find_by_name(conn: psycopg.Connection, name: str) -> int | None:
-    row = conn.execute("SELECT id FROM topics WHERE lower(name) = lower(%s)", (name.strip(),)).fetchone()
+    row = conn.execute("SELECT id FROM topics WHERE lower(name) = lower(%s)", (clean_name(name),)).fetchone()
     return row[0] if row else None
 
 
 def create_topic(conn: psycopg.Connection, name: str) -> int:
     """A new topic without a note yet (curated_at NULL = waiting for its first note)."""
-    clean = " ".join(name.split())[:MAX_NAME_CHARS]
+    clean = clean_name(name)
     if not clean:
         raise ValueError("topic name is empty")
     row = conn.execute("INSERT INTO topics (name) VALUES (%s) RETURNING id", (clean,)).fetchone()
