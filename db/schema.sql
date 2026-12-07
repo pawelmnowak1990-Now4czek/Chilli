@@ -281,3 +281,11 @@ CREATE TABLE IF NOT EXISTS curator_runs (
 -- Who reported a gap: '' for an assistant over MCP, 'curator' for an outdated save the curator
 -- found, 'search' for a repeated search miss.
 ALTER TABLE knowledge_gaps ADD COLUMN IF NOT EXISTS client text NOT NULL DEFAULT '';
+
+-- Saves the curator offered to the model for grouping and that were left without a topic. The next run
+-- offers never-offered saves first, then the ones offered longest ago, so saves that fit no topic
+-- cannot keep the rest out of the size-limited prompt forever.
+CREATE TABLE IF NOT EXISTS curator_offers (
+    save_id     uuid PRIMARY KEY REFERENCES saves (id) ON DELETE CASCADE,
+    offered_at  timestamptz NOT NULL DEFAULT now()
+);
