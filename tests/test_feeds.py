@@ -151,3 +151,44 @@ def test_blad_oceny_jednego_wpisu_nie_blokuje_reszty(db_conn: psycopg.Connection
     feeds.poll_feed(db_conn, feed["id"], download=lambda url: rss(items), rate=flaky)
     assert [e["title"] for e in feeds.highlights(db_conn)] == ["SQL okna"]
     assert db_conn.execute("SELECT count(*) FROM feed_entries WHERE rated_at IS NULL").fetchone() == (0,)
+
+
+def test_poll_in_own_connection_logs_errors_instead_of_raising(
+    db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(conn: psycopg.Connection, feed_id: int) -> None:
+        raise RuntimeError("feed exploded")
+
+    monkeypatch.setattr(feeds, "poll_feed", broken)
+    feeds.poll_one_in_own_connection(42)  # must not raise: it runs in a background thread
+    assert "failed to poll feed 42" in caplog.text
+
+
+def test_download_turns_fetch_errors_into_feed_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(client: Any, url: str) -> Any:
+        raise feeds.fetch.FetchError("HTTP 404")
+
+    monkeypatch.setattr(feeds.fetch, "_get", refuse)
+    with pytest.raises(feeds.FeedError, match="HTTP 404"):
+        feeds.download(FEED_URL)
+
+
+@pytest.mark.parametrize("hours, started", [(0, False), (6, True)])
+def test_background_polling_starts_only_when_enabled(
+    monkeypatch: pytest.MonkeyPatch, hours: int, started: bool
+) -> None:
+    threads: list[dict[str, Any]] = []
+
+    class FakeThread:
+        def __init__(self, **kwargs: Any) -> None:
+            threads.append(kwargs)
+
+        def start(self) -> None:
+            pass
+
+    monkeypatch.setattr(feeds.settings, "feed_poll_hours", hours)
+    monkeypatch.setattr(feeds.threading, "Thread", FakeThread)
+    feeds.start_background_polling()
+    assert bool(threads) is started
+    if started:
+        assert threads[0]["args"] == (6 * 3600,)
