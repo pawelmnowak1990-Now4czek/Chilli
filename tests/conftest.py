@@ -50,7 +50,7 @@ def db_conn(database_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[psyc
     """Connection with a clean saves table. Also sets the database address for the app code."""
     monkeypatch.setattr(settings, "database_url", database_url)
     with psycopg.connect(database_url, autocommit=True) as conn:
-        conn.execute("TRUNCATE saves, projects, feeds, x_account, x_oauth_state, x_bookmark_seen, search_misses CASCADE")
+        conn.execute("TRUNCATE saves, projects, feeds, x_account, x_oauth_state, x_bookmark_seen, search_misses, topics, curator_runs CASCADE")
         yield conn
 
 

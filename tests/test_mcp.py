@@ -15,7 +15,7 @@ from app.config import settings
 TOOLS = {"search_saves", "get_save", "list_recent", "set_status", "list_projects", "upsert_project", "top_saves",
          "from_archive", "remind_save", "due_reminders",
          "add_feed", "list_feeds", "set_feed_active", "feed_highlights", "save_feed_entry",
-         "report_gap", "list_gaps", "resolve_gap"}
+         "report_gap", "list_gaps", "resolve_gap", "list_topics", "get_topic"}
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
@@ -259,3 +259,27 @@ def test_a_failing_miss_log_never_breaks_search(
     result = call(mcp, "search_saves", {"query": "ingress"})
     assert result.get("isError") is not True, result
     assert "Ingress notes" in json.dumps(result)
+
+
+# --- Topic notes (stage 7c) ---
+
+
+def test_topics_through_mcp(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    from app import topics
+
+    save_id = str(db_conn.execute(
+        "INSERT INTO saves (source_type, title, summary, content_text) VALUES ('link', 'Tomatoes in pots', '', '')"
+        " RETURNING id"
+    ).fetchone()[0])
+    garden = topics.create_topic(db_conn, "Balcony garden")
+    topics.add_saves(db_conn, garden, [save_id])
+    db_conn.execute("UPDATE topics SET note = 'Water daily.', curated_at = now()")
+    initialize(mcp)
+
+    assert "Balcony garden" in json.dumps(call(mcp, "list_topics", {}))
+    topic = call(mcp, "get_topic", {"name": "balcony GARDEN"})
+    assert topic.get("isError") is not True, topic
+    text = json.dumps(topic)
+    assert "Water daily." in text and "Tomatoes in pots" in text
+    assert call(mcp, "get_topic", {"name": "nope"}).get("isError") is True
+    assert "Balcony garden" in json.dumps(call(mcp, "get_save", {"save_id": save_id}))
