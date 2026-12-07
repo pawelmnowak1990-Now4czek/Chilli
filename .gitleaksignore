@@ -1,3 +1,5 @@
 # Findings checked by hand and known not to be secrets (gitleaks fingerprints: commit:file:rule:line).
 # A placeholder "Bearer YOUR_CAPTURE_TOKEN" in a curl example, replaced by $TOKEN in the next commit.
 80f389069c9126c4b8d7eb75486115112afe6b9c:docs/guides/android.md:curl-auth-header:25
+# The throwaway CI token "ci-token" in the smoke test of ci.yml, read from the generated .env in the next commit.
+faf20ae4cd8f605ae4ee5835e691634306d42e8f:.github/workflows/ci.yml:curl-auth-header:79

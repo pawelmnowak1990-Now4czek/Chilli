@@ -4,6 +4,7 @@
 
 **Press the Action Button. Your AI remembers it.**
 
+[![CI](https://github.com/pawelmnowak1990-Now4czek/Chilli/actions/workflows/ci.yml/badge.svg)](https://github.com/pawelmnowak1990-Now4czek/Chilli/actions/workflows/ci.yml)
 [![Chilli MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/pawelmnowak1990-Now4czek/chilli/badges/score.svg)](https://glama.ai/mcp/servers/pawelmnowak1990-Now4czek/chilli)
 
 Self-hosted memory for Claude, ChatGPT and Cursor: screenshots and links go to your own server, a model
