@@ -61,6 +61,7 @@ How structured output works with OpenAI-compatible servers, and what is untested
 | `RELATED_MAX_DISTANCE` | `0.15` | Largest cosine distance at which a save counts as related to the page open in the extension. Lower = fewer, more accurate. |
 | `FEED_POLL_HOURS` | `6` | How often RSS feeds are fetched; `0` turns it off. |
 | `GAP_MATCH_DISTANCE` | `0.15` | Largest cosine distance at which a new save is offered as a possible answer to an open knowledge gap. Same scale as `RELATED_MAX_DISTANCE`. |
+| `LOG_SEARCH_MISSES` | `false` | Log `search_saves` questions that found nothing close (no full-text hit, no save within `GAP_MATCH_DISTANCE`) in the `search_misses` table. Stores the text of your questions, so it is off by default; repeated misses become knowledge gaps on the next curator run. |
 
 ## X bookmarks import (optional)
 

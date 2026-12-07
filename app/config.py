@@ -82,6 +82,10 @@ class Settings(BaseSettings):
     # against a save), so the same tested value; lower = fewer, more accurate candidates.
     gap_match_distance: float = 0.15
 
+    # Log searches that found nothing close (app/search_misses.py): no full-text hit and no save within
+    # gap_match_distance of the query. Off by default, because it stores the text of the owner's questions.
+    log_search_misses: bool = False
+
     # How often, in hours, the service fetches subscribed RSS feeds (app/feeds.py). 0 disables it.
     feed_poll_hours: float = 6
 

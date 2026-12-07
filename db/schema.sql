@@ -226,3 +226,17 @@ LANGUAGE sql STABLE AS $$
     ORDER BY p.name
     LIMIT 1
 $$;
+
+-- Stage 7c: searches that found nothing close (app/search_misses.py). Only written when
+-- LOG_SEARCH_MISSES=true, because it stores the text of the owner's questions.
+-- A miss repeated often enough becomes a knowledge gap on the next curator run (gap_id, handled_at).
+CREATE TABLE IF NOT EXISTS search_misses (
+    id             serial PRIMARY KEY,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    query          text NOT NULL,
+    best_distance  real,                   -- cosine distance of the closest save; NULL when no save has a vector
+    embedding      vector(384),            -- of the query ("query:" vector), to group repeats
+    handled_at     timestamptz,            -- when the curator looked at it
+    gap_id         integer REFERENCES knowledge_gaps (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS search_misses_open_idx ON search_misses (created_at) WHERE handled_at IS NULL;

@@ -221,3 +221,41 @@ def test_braki_przez_mcp(mcp: TestClient, db_conn: psycopg.Connection, monkeypat
 
     bad = call(mcp, "report_gap", {"question": "q", "kind": "zły"})
     assert bad.get("isError") is True
+
+
+# --- Search misses (stage 7c) ---
+
+
+def test_search_misses_are_not_logged_by_default(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    initialize(mcp)
+    call(mcp, "search_saves", {"query": "kubernetes ingress"})
+    assert db_conn.execute("SELECT count(*) FROM search_misses").fetchone()[0] == 0
+
+
+def test_search_miss_is_logged_when_enabled_without_the_query_in_logs(
+    mcp: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(settings, "log_search_misses", True)
+    initialize(mcp)
+    with caplog.at_level(logging.DEBUG):
+        result = call(mcp, "search_saves", {"query": "kubernetes ingress"})
+    assert result.get("isError") is not True, result
+    assert db_conn.execute("SELECT query FROM search_misses").fetchall() == [("kubernetes ingress",)]
+    assert "kubernetes ingress" not in caplog.text
+
+
+def test_a_failing_miss_log_never_breaks_search(
+    mcp: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import search_misses
+
+    def broken(*args: Any) -> bool:
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(settings, "log_search_misses", True)
+    monkeypatch.setattr(search_misses, "log_if_miss", broken)
+    db_conn.execute("INSERT INTO saves (source_type, title, summary, content_text) VALUES ('link', 'Ingress notes', '', '')")
+    initialize(mcp)
+    result = call(mcp, "search_saves", {"query": "ingress"})
+    assert result.get("isError") is not True, result
+    assert "Ingress notes" in json.dumps(result)

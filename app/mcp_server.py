@@ -17,7 +17,7 @@ from uuid import UUID
 import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from app import db, embeddings, feeds, gaps, language, processing, projects, recall, search
+from app import db, embeddings, feeds, gaps, language, processing, projects, recall, search, search_misses
 from app.config import settings
 from app.mcp_auth import MCP_PATH, McpAuth
 from app.public_url import LOCAL_HOSTS, mcp_allowed_hosts, mcp_allowed_origins
@@ -70,9 +70,22 @@ async def search_saves(query: str, limit: int = 10, status: str | None = None) -
     def run() -> list[dict[str, Any]]:
         vector = embeddings.embed_query(query)
         with db.connect() as conn:
-            return search.search_saves(conn, query, vector, limit=min(limit, 50), status=status)
+            results = search.search_saves(conn, query, vector, limit=min(limit, 50), status=status)
+        if settings.log_search_misses:
+            _log_miss_quietly(query, vector)
+        return results
 
     return await anyio.to_thread.run_sync(run)
+
+
+def _log_miss_quietly(query: str, vector: list[float]) -> None:
+    """Search misses (LOG_SEARCH_MISSES) are an extra: a failure is logged, without the query text,
+    and the search answer goes out anyway."""
+    try:
+        with db.connect() as conn:
+            search_misses.log_if_miss(conn, query, vector, settings.gap_match_distance)
+    except Exception as error:
+        log.warning("could not log a search miss: %s", type(error).__name__)
 
 
 @server.tool()
