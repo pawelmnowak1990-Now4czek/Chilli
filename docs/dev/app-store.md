@@ -8,7 +8,7 @@ the steps that need an account; the texts below are ready to paste. The Xcode pr
 
 1. [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**:
    platforms iOS and macOS, name (below), primary language English, bundle ID `pawelnowak.chilli`,
-   SKU `chilli`. If the name is taken, use the fallback name below.
+   SKU `chilli`.
 2. In Xcode: **Product → Archive** with the scheme `Chilli (iOS)` and a real device or "Any iOS
    Device" selected, then **Distribute App → App Store Connect → Upload**. The same with `Chilli
    (macOS)`. Raise `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` for each new upload.
@@ -18,8 +18,8 @@ the steps that need an account; the texts below are ready to paste. The Xcode pr
 
 ## Listing
 
-- **Name** (max 30): Chilli Knowledge Base
-  - fallback: Chilli – Save to Your Own AI
+- **Name** (max 30): Chilli Knowledge Base (chosen by the owner, available on 2026-12-09). On the
+  home screen and in the Share sheet the app is still called "Chilli".
 - **Subtitle** (max 30): Save anything, recall with AI
 - **Category:** Productivity (secondary: Utilities)
 - **Price:** Free. No in-app purchases.
