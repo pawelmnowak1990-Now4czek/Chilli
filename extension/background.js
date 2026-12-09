@@ -16,20 +16,29 @@
 // There is no default server: the address and token are set in the options page. Saving the
 // options asks the browser for access to that one server (optional_host_permissions in manifest.json).
 //
-// One code base for Chrome, Edge and Safari (macOS and iOS). Safari on iOS has no right-click
-// menu and no keyboard shortcuts, so there the toolbar button opens a small popup (popup.html)
-// with the same actions. Everywhere else the click still saves at once, without a popup.
+// One code base for Chrome, Edge and Safari (macOS, iPhone, iPad). Safari on iPhone and iPad has
+// no right-click menu and no keyboard shortcuts, so there the toolbar button opens a small popup
+// (popup.html) with the same actions. Everywhere else the click still saves at once, without a popup.
 
-// Safari on iOS has no contextMenus API: on the iPhone the button opens the popup instead.
-const hasMenus = Boolean(chrome.contextMenus);
-if (!hasMenus) chrome.action.setPopup({ popup: "popup.html" });
+// The contextMenus object alone does not tell them apart: Safari on iPhone has it, but the menu
+// never shows. getPlatformInfo() answers os "ios" on iPhone and iPad, so we ask it as well.
+// `mobile` starts from what we know at once and is settled when platformReady resolves.
+let mobile = !chrome.contextMenus;
+const platformReady = (chrome.runtime.getPlatformInfo ? chrome.runtime.getPlatformInfo() : Promise.resolve({}))
+  .then((info) => {
+    if (info && info.os === "ios") mobile = true;
+  }, () => {})
+  .then(() => {
+    if (mobile) chrome.action.setPopup({ popup: "popup.html" });
+  });
 
 // --- right-click menu ---------------------------------------------------------------------
 
-chrome.runtime.onInstalled.addListener((details) => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   // Fresh install: nothing works until the server is set, so show the options right away.
   if (details.reason === "install") chrome.runtime.openOptionsPage();
-  if (!hasMenus) return;
+  await platformReady;
+  if (mobile) return;
   // removeAll: after an extension update the menu from the previous version still exists.
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: "page", title: "Save page to Chilli", contexts: ["page"] });
@@ -44,7 +53,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   });
 });
 
-if (hasMenus) {
+if (chrome.contextMenus) {
   chrome.contextMenus.onClicked.addListener((info, clickedTab) => {
     // Just in case, the page address from the click itself, if the tab came without a URL.
     const tab = { ...clickedTab, url: (clickedTab && clickedTab.url) || info.pageUrl };
@@ -58,8 +67,14 @@ if (hasMenus) {
 
 // --- toolbar button and keyboard shortcut ---------------------------------------------------
 
-// Fires only when there is no popup, i.e. everywhere except Safari on iOS.
-chrome.action.onClicked.addListener((tab) => saveSelectionOrPage(tab));
+// Fires only when there is no popup, i.e. everywhere except Safari on iPhone and iPad. There the
+// first click after the background wakes up can come before the popup is set: then we open the
+// popup instead of saving without a word.
+chrome.action.onClicked.addListener(async (tab) => {
+  await platformReady;
+  if (!mobile) return saveSelectionOrPage(tab);
+  if (chrome.action.openPopup) chrome.action.openPopup().catch(() => {});
+});
 
 if (chrome.commands) {
   chrome.commands.onCommand.addListener((command, tab) => {
@@ -126,6 +141,11 @@ async function shouldLookUp(tab) {
   const { server, token, related } = await getConfig();
   // No server or token yet: stay quiet. This runs on every tab change, so it must not open the options.
   if (!server || !token || !related || !tab || tab.incognito || !isWebUrl(tab.url)) return false;
+  // iPhone and iPad: no automatic check. Safari there asks for access to every page the extension
+  // reads the address of, and the badge is hidden in the menu anyway. "Related saves" in the popup
+  // still shows the list on request.
+  await platformReady;
+  if (mobile) return false;
   if (tab.url.startsWith(server)) return false; // we do not check our own server
   return hasServerAccess(server);
 }
