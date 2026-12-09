@@ -14,11 +14,22 @@
 // the list with links. Clicking the icon still saves in one move (no popup): zero friction.
 //
 // There is no default server: the address and token are set in the options page. Saving the
-// options asks Chrome for access to that one server (optional_host_permissions in manifest.json).
+// options asks the browser for access to that one server (optional_host_permissions in manifest.json).
+//
+// One code base for Chrome, Edge and Safari (macOS and iOS). Safari on iOS has no right-click
+// menu and no keyboard shortcuts, so there the toolbar button opens a small popup (popup.html)
+// with the same actions. Everywhere else the click still saves at once, without a popup.
+
+// Safari on iOS has no contextMenus API: on the iPhone the button opens the popup instead.
+const hasMenus = Boolean(chrome.contextMenus);
+if (!hasMenus) chrome.action.setPopup({ popup: "popup.html" });
 
 // --- right-click menu ---------------------------------------------------------------------
 
 chrome.runtime.onInstalled.addListener((details) => {
+  // Fresh install: nothing works until the server is set, so show the options right away.
+  if (details.reason === "install") chrome.runtime.openOptionsPage();
+  if (!hasMenus) return;
   // removeAll: after an extension update the menu from the previous version still exists.
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: "page", title: "Save page to Chilli", contexts: ["page"] });
@@ -31,32 +42,53 @@ chrome.runtime.onInstalled.addListener((details) => {
     });
     chrome.contextMenus.create({ id: "related", title: "Related saves in Chilli", contexts: ["page", "selection"] });
   });
-  // Fresh install: nothing works until the server is set, so show the options right away.
-  if (details.reason === "install") chrome.runtime.openOptionsPage();
 });
 
-chrome.contextMenus.onClicked.addListener((info, clickedTab) => {
-  // Just in case, the page address from the click itself, if the tab came without a URL.
-  const tab = { ...clickedTab, url: (clickedTab && clickedTab.url) || info.pageUrl };
-  if (info.menuItemId === "page") savePage(tab);
-  else if (info.menuItemId === "link") saveLink(tab, info.linkUrl);
-  else if (info.menuItemId === "selection") saveSelection(tab, info.selectionText);
-  else if (info.menuItemId === "screenshot") saveScreenshot(tab);
-  else if (info.menuItemId === "related") openRelatedPage(tab);
-});
+if (hasMenus) {
+  chrome.contextMenus.onClicked.addListener((info, clickedTab) => {
+    // Just in case, the page address from the click itself, if the tab came without a URL.
+    const tab = { ...clickedTab, url: (clickedTab && clickedTab.url) || info.pageUrl };
+    if (info.menuItemId === "page") savePage(tab);
+    else if (info.menuItemId === "link") saveLink(tab, info.linkUrl);
+    else if (info.menuItemId === "selection") saveSelection(tab, info.selectionText);
+    else if (info.menuItemId === "screenshot") saveScreenshot(tab);
+    else if (info.menuItemId === "related") openRelatedPage(tab);
+  });
+}
 
 // --- toolbar button and keyboard shortcut ---------------------------------------------------
 
-chrome.action.onClicked.addListener(async (tab) => {
-  const selected = await readSelection(tab);
-  if (selected) await saveSelection(tab, selected);
-  else await savePage(tab);
+// Fires only when there is no popup, i.e. everywhere except Safari on iOS.
+chrome.action.onClicked.addListener((tab) => saveSelectionOrPage(tab));
+
+if (chrome.commands) {
+  chrome.commands.onCommand.addListener((command, tab) => {
+    if (command === "save-screenshot") saveScreenshot(tab);
+    else if (command === "show-related") openRelatedPage(tab);
+  });
+}
+
+// Buttons in popup.html (iOS). The popup asks, the background does the work and answers with
+// { ok, message }, which the popup shows: on the iPhone the badge on the icon is easy to miss.
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (!request || request.type !== "chilli-popup") return false;
+  chrome.tabs.get(request.tabId).then(async (tab) => {
+    if (request.action === "save") return saveSelectionOrPage(tab);
+    if (request.action === "screenshot") return saveScreenshot(tab);
+    if (request.action === "related") {
+      openRelatedPage(tab);
+      return { ok: true, message: "" };
+    }
+    return { ok: false, message: `Unknown action: ${request.action}` };
+  }).then(sendResponse, (error) => sendResponse({ ok: false, message: String(error) }));
+  return true; // the answer comes later (asynchronously)
 });
 
-chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === "save-screenshot") saveScreenshot(tab);
-  else if (command === "show-related") openRelatedPage(tab);
-});
+async function saveSelectionOrPage(tab) {
+  const selected = await readSelection(tab);
+  if (selected) return saveSelection(tab, selected);
+  return savePage(tab);
+}
 
 // --- "You already have something on this" ---------------------------------------------------
 
@@ -215,7 +247,7 @@ async function getConfig() {
   return { server: stored.server.replace(/\/+$/, ""), token: stored.token, related: stored.related };
 }
 
-// Whether Chrome lets the extension talk to the server (granted when the options are saved).
+// Whether the browser lets the extension talk to the server (granted when the options are saved).
 async function hasServerAccess(server) {
   try {
     return await chrome.permissions.contains({ origins: [`${new URL(server).origin}/*`] });

@@ -1,7 +1,7 @@
 // Extension settings: server address and token. Kept in chrome.storage.local,
 // i.e. only on this computer (no sync with the Google account).
 //
-// There is no default server. Saving asks Chrome for access to the given server only
+// There is no default server. Saving asks the browser for access to the given server only
 // (manifest.json lists https://*/* as optional_host_permissions, granted per origin).
 
 const serverInput = document.getElementById("server");
@@ -28,8 +28,8 @@ function serverOrigin(server) {
   }
 }
 
-// Asks Chrome for access to the server. Must be called straight from the click handler, before any
-// other `await`: Chrome only shows the permission prompt in response to a user gesture.
+// Asks the browser for access to the server. Must be called straight from the click handler, before any
+// other `await`: browsers only show the permission prompt in response to a user gesture.
 async function requestAccess(origin) {
   try {
     return await chrome.permissions.request({ origins: [`${origin}/*`] });
