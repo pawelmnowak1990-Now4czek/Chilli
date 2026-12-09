@@ -66,6 +66,26 @@ server are skipped. Turn it off in the options if you do not want page addresses
 The answer contains only titles, addresses, dates and kinds, because the extension holds the capture
 token only.
 
+## Safari (Mac, iPhone, iPad)
+
+The same extension ships inside the Chilli app from the App Store (link after approval; until then
+build `safari/Chilli` in Xcode, see `docs/dev/38-safari.md`).
+
+- **Mac:** open the Chilli app once, then Safari → Settings → Extensions → turn on Chilli →
+  Settings. Enter the server and token as above. Use is the same as in Chrome (toolbar icon,
+  right-click menu, shortcuts, related-saves count). Safari may ask once per site for access when you
+  save a selection: "Allow for one day" or "Always allow on this website".
+- **iPhone and iPad:** Settings → Apps → Safari → Extensions → Chilli: turn it on and allow your
+  Chilli server. In Safari tap the extensions button in the address bar → Chilli. A small window has
+  three buttons: **Save to Chilli** (the selection, or the page), **Save screenshot**, **Related
+  saves**. There is no automatic related-saves count on the icon, so Safari does not ask for access
+  on every page.
+- **Share sheet (iPhone and iPad, any app):** open the Chilli app, enter the server and token, tap
+  **Save and test connection**. Then select text, a link, a photo or a screenshot anywhere, tap
+  **Share → Chilli**; a card says "Saved to Chilli" and closes. Selected text shared from Safari
+  arrives without the page address (Safari passes only the text); use the Safari extension when the
+  source matters.
+
 ## Update
 
 From the Chrome Web Store: the browser updates the extension by itself.
@@ -79,5 +99,4 @@ changes permissions, open the options and click **Save** once to grant access ag
 - Browser pages such as `chrome://...`, the extension store and the built-in PDF viewer do not allow
   extensions to read the page: screenshots and selections may fail there.
 - Selections up to 200,000 characters are stored; the model reads the first 30,000.
-- Safari is not supported yet.
 - Privacy: what the extension sends and stores is in [docs/extension-privacy.md](../extension-privacy.md).
