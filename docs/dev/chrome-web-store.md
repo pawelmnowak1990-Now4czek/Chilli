@@ -13,7 +13,9 @@ below are ready to paste.
    `cd extension && zip -r ../chilli-extension.zip . -x '.*'`.
 4. **New item** → upload the zip, then fill the tabs as below and **Submit for review**.
 5. After approval: add the store link to `docs/guides/browser-extension.md`, the README and
-   `docs/guides/beginners.md`.
+   `docs/guides/beginners.md`. Done for 0.3.0 (published 2026-12-09):
+   https://chromewebstore.google.com/detail/bgbegcaahiakhkhlcnhnknpfmamghonp. The guides now
+   install from the store first and keep the zip (Load unpacked) as the alternative.
 6. Each new version: raise `version` in `extension/manifest.json`, publish the release, upload its zip
    in the dashboard (**Package** → **Upload new package**).
 
