@@ -112,7 +112,7 @@
                 "Chilli Extension (macOS)/resources",
               ],
             }, {
-              "path": "../../../extension/manifest.json",
+              "path": "manifest.json",
               "target-membership": [
                 "Chilli Extension (iOS)/resources",
                 "Chilli Extension (macOS)/resources",
@@ -143,7 +143,7 @@
       "kind": "group",
       "path": "Shared (Chilli)",
       "children": [
-        { "path": "ChilliSettings.swift", "target-membership": [ "Chilli (iOS)/compile-sources", "Chilli Share (iOS)/compile-sources" ] },
+        { "path": "ChilliSettings.swift", "target-membership": [ "Chilli (iOS)/compile-sources", "Chilli Share (iOS)/compile-sources", "Chilli Extension (iOS)/compile-sources" ] },
         { "path": "ChilliClient.swift", "target-membership": [ "Chilli (iOS)/compile-sources", "Chilli Share (iOS)/compile-sources" ] },
       ],
     }, {
@@ -212,6 +212,7 @@
       "path": "iOS (Extension)",
       "children": [
         { "path": "Info.plist" },
+        { "path": "Extension.entitlements" },
       ],
     }, {
       "kind": "group",
@@ -362,6 +363,7 @@
         "CURRENT_PROJECT_VERSION": "1",
         "DEVELOPMENT_TEAM": "63N6N6N8KZ",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "CODE_SIGN_ENTITLEMENTS": "iOS (Extension)/Extension.entitlements",
         "INFOPLIST_FILE": "iOS (Extension)/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Chilli Extension",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "",

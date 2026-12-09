@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 
 EXTENSION = Path(__file__).resolve().parent.parent / "extension"
+# Safari's copy of manifest.json (in the Xcode project): the shared one plus nativeMessaging.
+SAFARI_MANIFEST = EXTENSION.parent / "safari" / "Chilli" / "Shared (Extension)" / "manifest.json"
 
 
 def manifest() -> dict:
@@ -25,6 +27,19 @@ def test_manifest_points_only_at_existing_files() -> None:
     files += list(data["icons"].values()) + list(data["action"]["default_icon"].values())
     for name in files:
         assert (EXTENSION / name).is_file(), name
+
+
+def test_chrome_manifest_has_no_native_messaging() -> None:
+    # nativeMessaging would add an install warning in Chrome and a new store review; only Safari needs it.
+    assert "nativeMessaging" not in manifest()["permissions"]
+
+
+def test_safari_manifest_is_the_shared_one_plus_native_messaging() -> None:
+    # Two files, one content: a change to extension/manifest.json must be copied to Safari's file.
+    safari = json.loads(SAFARI_MANIFEST.read_text())
+    expected = manifest()
+    expected["permissions"] = expected["permissions"] + ["nativeMessaging"]
+    assert safari == expected
 
 
 def test_toolbar_button_has_no_static_popup() -> None:

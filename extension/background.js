@@ -35,8 +35,13 @@ const platformReady = (chrome.runtime.getPlatformInfo ? chrome.runtime.getPlatfo
 // --- right-click menu ---------------------------------------------------------------------
 
 chrome.runtime.onInstalled.addListener(async (details) => {
-  // Fresh install: nothing works until the server is set, so show the options right away.
-  if (details.reason === "install") chrome.runtime.openOptionsPage();
+  // Fresh install: nothing works until the server is set, so show the options right away, unless
+  // the Chilli app (iPhone, iPad) already has the server and token.
+  if (details.reason === "install") {
+    await syncFromApp();
+    const { server, token } = await chrome.storage.local.get({ server: "", token: "" });
+    if (!server || !token) chrome.runtime.openOptionsPage();
+  }
   await platformReady;
   if (mobile) return;
   // removeAll: after an extension update the menu from the previous version still exists.
@@ -87,6 +92,11 @@ if (chrome.commands) {
 // { ok, message }, which the popup shows: on the iPhone the badge on the icon is easy to miss.
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (!request || request.type !== "chilli-popup") return false;
+  if (request.action === "access") {
+    // The popup asks before showing its buttons: is the server set, and may we reach it?
+    serverStatus().then(sendResponse, () => sendResponse({ configured: false }));
+    return true;
+  }
   chrome.tabs.get(request.tabId).then(async (tab) => {
     if (request.action === "save") return saveSelectionOrPage(tab);
     if (request.action === "screenshot") return saveScreenshot(tab);
@@ -263,8 +273,42 @@ function isWebUrl(url) {
 }
 
 async function getConfig() {
+  await syncFromApp();
   const stored = await chrome.storage.local.get({ server: "", token: "", related: true });
   return { server: stored.server.replace(/\/+$/, ""), token: stored.token, related: stored.related };
+}
+
+// Safari on iPhone and iPad: the server and token the owner typed in the Chilli app are the source,
+// so they are entered once for the app, the Share sheet and Safari. They are copied into storage,
+// where the options page and related.js read them. Chrome and Edge have no Chilli app and no
+// nativeMessaging permission (only Safari's copy of manifest.json has it): there sendNativeMessage
+// is missing and nothing happens. On the Mac the app answers with nothing.
+async function syncFromApp() {
+  if (!chrome.runtime.sendNativeMessage) return;
+  let answer;
+  try {
+    answer = await chrome.runtime.sendNativeMessage("pawelnowak.chilli", { type: "settings" });
+  } catch {
+    return; // no app to answer: keep what the options page saved
+  }
+  if (!answer || !answer.server || !answer.token) return;
+  const stored = await chrome.storage.local.get({ server: "", token: "" });
+  if (stored.server !== answer.server || stored.token !== answer.token) {
+    await chrome.storage.local.set({ server: answer.server, token: answer.token });
+  }
+}
+
+// For the popup: { configured, origin, granted }. The token is not part of the answer.
+async function serverStatus() {
+  const { server, token } = await getConfig();
+  if (!server || !token) return { configured: false };
+  let origin;
+  try {
+    origin = new URL(server).origin;
+  } catch {
+    return { configured: false };
+  }
+  return { configured: true, origin, granted: await hasServerAccess(server) };
 }
 
 // Whether the browser lets the extension talk to the server (granted when the options are saved).
