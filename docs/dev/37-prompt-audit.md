@@ -26,5 +26,24 @@ reasons, not steps, and the small model needs their field rules
 
 ## How to check
 
-`.venv/bin/pytest -q` (all green). Measuring the curator note before and after on real
-topics with Claude needs an export of the topics from the server.
+`.venv/bin/pytest -q` (all green).
+
+## Curator note, measured before and after
+
+20 real topics (3-9 saves each) exported from the server. Each topic note was written from scratch
+(no current note) with Claude Sonnet 5.5 at effort `low`, with the old and the new prompt, twice
+each: 80 calls, same request as `curator_llm.write_note`.
+
+| | old ("about 200 words") | new ("read in a minute") |
+|---|---|---|
+| note length, median (min-max), characters | 1069 (835-1477) | 1149 (777-2023) |
+| words, median | 154 | 168 |
+| citations per note, median | 9 | 11 |
+| saves cited | all | all |
+| output tokens, median | 730 | 809 |
+| cost of 40 calls | $0.45 | $0.47 |
+
+New notes are about 7% longer (per topic between 0.9x and 1.34x) and cite a little more. No note came
+near `MAX_NOTE_CHARS` (6000), and the difference between two runs of one prompt was 5-6%, so the
+change is small and safe. Notes the curator wrote in production with the old prompt (which also see
+the current note) have a median of about 1400 characters.
