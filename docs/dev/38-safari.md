@@ -58,6 +58,16 @@ API support was checked against MDN browser-compat-data: `tabs.captureVisibleTab
 - Owner's decision: native share extension now, not a Shortcut, because a second, non-technical
   person (with her own Chilli instance) will use it.
 
+- **One setup for app, Share sheet and Safari (iPhone, iPad):** `background.js` asks the app
+  (`runtime.sendNativeMessage`, `{"type": "settings"}`) and copies the answer into
+  `storage.local`; `SafariWebExtensionHandler.swift` answers from `ChilliSettings` (the Safari
+  extension target has the App Group too). Safari needs the `nativeMessaging` permission, Chrome must
+  not get it (install warning, new review): Safari uses its own copy
+  `safari/Chilli/Shared (Extension)/manifest.json` = the shared manifest plus `nativeMessaging`, and
+  `tests/test_extension.py` fails when the two drift apart. The popup shows "Allow access to <your
+  server>" when Safari has not granted host access yet. On the Mac the app answers with nothing and
+  the options page stays the place for the server and token.
+
 ## How to run
 
 - Tests (Chrome stays unchanged): `.venv/bin/pytest -q`.
@@ -70,7 +80,5 @@ API support was checked against MDN browser-compat-data: `tabs.captureVisibleTab
 1. iPad: run on the owner's iPad; check that `getPlatformInfo()` says `ios` there too (popup).
 2. Mac: the related-saves badge and list were not confirmed separately; the Mac extension target
    has no outgoing-network sandbox entitlement (fetches run in Safari, which worked in the test).
-3. Later: the Safari extension could read the server and token from the app (native messaging
-   through `SafariWebExtensionHandler`), so they are typed once.
 4. App Store: texts, privacy and review notes in `docs/dev/app-store.md`; screenshots on the
    owner's devices.
