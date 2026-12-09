@@ -10,6 +10,8 @@
              border: 1px solid #ccc; border-radius: 10px; background: #f6f6f6; color: inherit; }
     button.main { background: #d62828; border-color: #d62828; color: #fff; font-weight: 600; }
     button:disabled { opacity: 0.5; }
+    button.saved, button.saved:disabled { background: #2e8b3c; border-color: #2e8b3c; color: #fff;
+                                          font-weight: 600; opacity: 1; }
     [hidden] { display: none !important; }
     #status { min-height: 1.4em; font-size: 14px; margin-bottom: 10px; }
     .ok { color: #2e8b3c; } .error { color: #d62828; }
@@ -22,11 +24,11 @@
   </style>
 </head>
 <body>
-  <div id="status"></div>
   <button id="access" class="main" hidden>Allow access to your Chilli server</button>
   <button id="save" class="main">Save to Chilli</button>
   <button id="screenshot">Save screenshot</button>
   <button id="related">Related saves</button>
+  <div id="status"></div>
   <a href="#" id="options">Settings</a>
   <script src="popup.js"></script>
 </body>

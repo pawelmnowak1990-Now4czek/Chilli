@@ -18,20 +18,35 @@ async function activeTab() {
   return tab;
 }
 
-async function run(action) {
+// How long the green "✓ Saved" stays before the popup closes by itself.
+const CLOSE_AFTER_MS = 2000;
+
+// The tapped button itself shows the progress and the result, where the eye already is:
+// "Saving…", then a green "✓ Saved" and the popup closes. An error goes below the buttons and
+// the popup stays open, so the message can be read.
+async function run(action, button) {
   const tab = await activeTab();
   if (!tab) return show("No open tab", false);
-  buttons.forEach((button) => (button.disabled = true));
-  show(action === "related" ? "Opening…" : "Saving…", true);
+  const label = button.textContent;
+  buttons.forEach((b) => (b.disabled = true));
+  show("", true);
+  button.textContent = action === "related" ? "Opening…" : "Saving…";
+  let result;
   try {
-    const result = await chrome.runtime.sendMessage({ type: "chilli-popup", action, tabId: tab.id });
-    if (action === "related" && result && result.ok) return window.close();
-    show(result ? result.message : "No answer from the extension", Boolean(result && result.ok));
+    result = await chrome.runtime.sendMessage({ type: "chilli-popup", action, tabId: tab.id });
   } catch (error) {
-    show(`Error: ${error.message}`, false);
-  } finally {
-    buttons.forEach((button) => (button.disabled = false));
+    result = { ok: false, message: `Error: ${error.message}` };
   }
+  if (result && result.ok) {
+    if (action === "related") return window.close();
+    button.textContent = "✓ Saved";
+    button.classList.add("saved");
+    setTimeout(() => window.close(), CLOSE_AFTER_MS);
+    return; // the buttons stay disabled: the popup is about to close
+  }
+  button.textContent = label;
+  buttons.forEach((b) => (b.disabled = false));
+  show(result ? result.message : "No answer from the extension", false);
 }
 
 // Before the first save: is the server set (in the Chilli app or the options), and has Safari
@@ -70,9 +85,10 @@ accessButton.addEventListener("click", async () => {
 
 checkAccess();
 
-document.getElementById("save").addEventListener("click", () => run("save"));
-document.getElementById("screenshot").addEventListener("click", () => run("screenshot"));
-document.getElementById("related").addEventListener("click", () => run("related"));
+for (const action of ["save", "screenshot", "related"]) {
+  const button = document.getElementById(action);
+  button.addEventListener("click", () => run(action, button));
+}
 document.getElementById("options").addEventListener("click", (event) => {
   event.preventDefault();
   chrome.runtime.openOptionsPage();
