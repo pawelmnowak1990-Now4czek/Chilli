@@ -37,19 +37,24 @@ def test_toolbar_button_has_no_static_popup() -> None:
 # With `node -e`, process.argv[1] is the first argument after the code.
 NODE_HARNESS = r"""
 const fs = require("fs");
-const withMenus = process.argv[2] === "menus";
+// variant: "<menus|no-menus>:<os>", e.g. "menus:ios" is Safari on iPhone (menu object, no menu).
+const [menus, os] = process.argv[2].split(":");
 const calls = [];
 const listener = (name) => ({ addListener: () => calls.push(name) });
 const chrome = {
-  runtime: { onInstalled: listener("onInstalled"), onMessage: listener("onMessage"), openOptionsPage() {} },
+  runtime: {
+    onInstalled: listener("onInstalled"), onMessage: listener("onMessage"), openOptionsPage() {},
+    getPlatformInfo: () => Promise.resolve({ os }),
+  },
   action: { onClicked: listener("onClicked"), setPopup: (o) => calls.push("setPopup:" + o.popup) },
   commands: { onCommand: listener("onCommand") },
   tabs: { onActivated: listener("onActivated"), onUpdated: listener("onUpdated") },
   storage: { local: {} },
 };
-if (withMenus) chrome.contextMenus = { onClicked: listener("menus.onClicked") };
+if (menus === "menus") chrome.contextMenus = { onClicked: listener("menus.onClicked") };
 new Function("chrome", fs.readFileSync(process.argv[1], "utf8"))(chrome);
-console.log(JSON.stringify(calls));
+// The popup is set after getPlatformInfo answers: report once pending promises have run.
+setTimeout(() => console.log(JSON.stringify(calls)), 0);
 """
 
 
@@ -65,14 +70,19 @@ def run_background(variant: str) -> list[str]:
 
 
 def test_background_without_menus_uses_popup() -> None:
-    calls = run_background("no-menus")  # Safari on iOS
+    calls = run_background("no-menus:ios")  # Safari on iOS without the menu object
     assert "setPopup:popup.html" in calls
-    assert "menus.onClicked" not in calls
     assert "onMessage" in calls
 
 
+def test_background_on_iphone_uses_popup_even_with_menu_object() -> None:
+    # Safari on iPhone has a contextMenus object, but the menu never shows: the popup must win.
+    calls = run_background("menus:ios")
+    assert "setPopup:popup.html" in calls
+
+
 def test_background_with_menus_keeps_one_click_save() -> None:
-    calls = run_background("menus")  # Chrome, Edge, Safari on macOS
+    calls = run_background("menus:mac")  # Chrome, Edge, Safari on macOS
     assert not any(c.startswith("setPopup") for c in calls)
     assert "menus.onClicked" in calls
     assert "onClicked" in calls
