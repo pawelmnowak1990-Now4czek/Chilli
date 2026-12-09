@@ -1,0 +1,78 @@
+"""Browser extension: one code base for Chrome, Edge and Safari (macOS and iOS).
+
+The manifest must point only at files that exist, and background.js must start in a browser
+without the contextMenus API (Safari on iOS), where it switches the toolbar button to the popup.
+"""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+EXTENSION = Path(__file__).resolve().parent.parent / "extension"
+
+
+def manifest() -> dict:
+    return json.loads((EXTENSION / "manifest.json").read_text())
+
+
+def test_manifest_points_only_at_existing_files() -> None:
+    data = manifest()
+    assert data["manifest_version"] == 3
+    files = [data["background"]["service_worker"], data["options_ui"]["page"], "popup.html", "popup.js"]
+    files += list(data["icons"].values()) + list(data["action"]["default_icon"].values())
+    for name in files:
+        assert (EXTENSION / name).is_file(), name
+
+
+def test_toolbar_button_has_no_static_popup() -> None:
+    # A popup in the manifest would replace the one-click save in Chrome, Edge and Safari on macOS.
+    assert "default_popup" not in manifest()["action"]
+
+
+# Loads background.js with a stand-in `chrome` object and reports what it registered.
+# Only what runs at load time is stubbed: listeners are recorded, not called.
+# With `node -e`, process.argv[1] is the first argument after the code.
+NODE_HARNESS = r"""
+const fs = require("fs");
+const withMenus = process.argv[2] === "menus";
+const calls = [];
+const listener = (name) => ({ addListener: () => calls.push(name) });
+const chrome = {
+  runtime: { onInstalled: listener("onInstalled"), onMessage: listener("onMessage"), openOptionsPage() {} },
+  action: { onClicked: listener("onClicked"), setPopup: (o) => calls.push("setPopup:" + o.popup) },
+  commands: { onCommand: listener("onCommand") },
+  tabs: { onActivated: listener("onActivated"), onUpdated: listener("onUpdated") },
+  storage: { local: {} },
+};
+if (withMenus) chrome.contextMenus = { onClicked: listener("menus.onClicked") };
+new Function("chrome", fs.readFileSync(process.argv[1], "utf8"))(chrome);
+console.log(JSON.stringify(calls));
+"""
+
+
+def run_background(variant: str) -> list[str]:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    out = subprocess.run(
+        [node, "-e", NODE_HARNESS, str(EXTENSION / "background.js"), variant],
+        capture_output=True, text=True, check=True,
+    )
+    return json.loads(out.stdout)
+
+
+def test_background_without_menus_uses_popup() -> None:
+    calls = run_background("no-menus")  # Safari on iOS
+    assert "setPopup:popup.html" in calls
+    assert "menus.onClicked" not in calls
+    assert "onMessage" in calls
+
+
+def test_background_with_menus_keeps_one_click_save() -> None:
+    calls = run_background("menus")  # Chrome, Edge, Safari on macOS
+    assert not any(c.startswith("setPopup") for c in calls)
+    assert "menus.onClicked" in calls
+    assert "onClicked" in calls

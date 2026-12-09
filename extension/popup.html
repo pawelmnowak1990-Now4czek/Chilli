@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chilli</title>
+  <style>
+    body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 14px; min-width: 240px; color: #222; }
+    button { display: block; width: 100%; margin: 0 0 10px; padding: 12px; font: inherit;
+             border: 1px solid #ccc; border-radius: 10px; background: #f6f6f6; color: inherit; }
+    button.main { background: #d62828; border-color: #d62828; color: #fff; font-weight: 600; }
+    button:disabled { opacity: 0.5; }
+    #status { min-height: 1.4em; font-size: 14px; margin-bottom: 10px; }
+    .ok { color: #2e8b3c; } .error { color: #d62828; }
+    a { color: #666; font-size: 14px; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #1e1e1e; color: #eee; }
+      button { background: #2c2c2c; border-color: #444; }
+      a { color: #aaa; }
+    }
+  </style>
+</head>
+<body>
+  <div id="status"></div>
+  <button id="save" class="main">Save to Chilli</button>
+  <button id="screenshot">Save screenshot</button>
+  <button id="related">Related saves</button>
+  <a href="#" id="options">Settings</a>
+  <script src="popup.js"></script>
+</body>
+</html>
