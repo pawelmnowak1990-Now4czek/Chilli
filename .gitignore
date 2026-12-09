@@ -14,3 +14,8 @@ data/
 # Private working notes of one installation, never published.
 docs/handoffs/
 .coverage
+
+# Xcode per-user state and build output (Safari app in safari/).
+xcuserdata/
+DerivedData/
+*.xcuserstate
