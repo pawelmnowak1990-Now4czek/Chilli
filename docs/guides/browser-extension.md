@@ -6,6 +6,17 @@ what you already saved about the page you are on.
 
 ## Install
 
+Install Chilli from the [Chrome Web Store](https://chromewebstore.google.com/detail/bgbegcaahiakhkhlcnhnknpfmamghonp): **Add to Chrome** (in
+Edge, Brave, Arc, Dia and Vivaldi the same button works; Edge first asks you to allow extensions from
+other stores). The store keeps the extension up to date. Then pin the chilli icon to the toolbar
+(the puzzle icon → the pin next to Chilli).
+
+The options page opens on first install (later: right-click the icon → Options).
+
+### Alternative: load the zip yourself
+
+Use this when you want to run the code from the repository or a version not yet in the store.
+
 1. Download `chilli-extension-<version>.zip` from the latest
    [release](https://github.com/pawelmnowak1990-Now4czek/chilli/releases/latest) and unzip it.
    Keep the unzipped folder where it is: the browser loads the extension from it.
@@ -15,8 +26,6 @@ what you already saved about the page you are on.
 3. Turn on **Developer mode**.
 4. **Load unpacked** → choose the unzipped folder (the one that contains `manifest.json`).
 5. Pin the chilli icon to the toolbar (the puzzle icon → the pin next to Chilli).
-
-The options page opens on first install (later: right-click the icon → Options).
 
 ## Options
 
@@ -59,7 +68,9 @@ token only.
 
 ## Update
 
-Download and unzip the new release over the old folder (or `git pull` in the checkout), then click
+From the Chrome Web Store: the browser updates the extension by itself.
+
+Loaded from the zip: download and unzip the new release over the old folder (or `git pull` in the checkout), then click
 the reload arrow next to Chilli on the extensions page. If an update
 changes permissions, open the options and click **Save** once to grant access again.
 
@@ -68,5 +79,5 @@ changes permissions, open the options and click **Save** once to grant access ag
 - Browser pages such as `chrome://...`, the extension store and the built-in PDF viewer do not allow
   extensions to read the page: screenshots and selections may fail there.
 - Selections up to 200,000 characters are stored; the model reads the first 30,000.
-- Not in the Chrome Web Store yet: install from the folder as above. Safari is not supported yet.
+- Safari is not supported yet.
 - Privacy: what the extension sends and stores is in [docs/extension-privacy.md](../extension-privacy.md).

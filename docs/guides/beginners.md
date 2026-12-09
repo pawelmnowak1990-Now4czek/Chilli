@@ -190,9 +190,9 @@ project 'Kitchen renovation' about planning a small kitchen on a budget."
 
 In Chrome, Edge, Brave, Arc or Dia, the Chilli extension saves the page, selected text or a
 screenshot of the tab with one click, and shows what you already saved about the page you are on.
-Download the zip from the latest
-[release](https://github.com/pawelmnowak1990-Now4czek/chilli/releases/latest) and follow
-[browser-extension.md](browser-extension.md); it needs the same server address and capture token as
+Install it from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/bgbegcaahiakhkhlcnhnknpfmamghonp) and follow
+[browser-extension.md](browser-extension.md) to connect it; it needs the same server address and capture token as
 the phone. Safari is not supported yet.
 
 ## Step 10. Backups (recommended)
