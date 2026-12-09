@@ -26,6 +26,7 @@
           "target-membership": [
             "Chilli (iOS)/resources",
             "Chilli (macOS)/resources",
+            "Chilli Share (iOS)/resources",
           ],
         }, {
           "kind": "group",
@@ -140,9 +141,27 @@
       ],
     }, {
       "kind": "group",
+      "path": "Shared (Chilli)",
+      "children": [
+        { "path": "ChilliSettings.swift", "target-membership": [ "Chilli (iOS)/compile-sources", "Chilli Share (iOS)/compile-sources" ] },
+        { "path": "ChilliClient.swift", "target-membership": [ "Chilli (iOS)/compile-sources", "Chilli Share (iOS)/compile-sources" ] },
+      ],
+    }, {
+      "kind": "group",
+      "path": "iOS (Share)",
+      "children": [
+        { "path": "ShareViewController.swift", "target-membership": [ "Chilli Share (iOS)/compile-sources" ] },
+        { "path": "SharedContent.swift", "target-membership": [ "Chilli Share (iOS)/compile-sources" ] },
+        { "path": "Info.plist" },
+        { "path": "Share.entitlements" },
+      ],
+    }, {
+      "kind": "group",
       "path": "iOS (App)",
       "children": [
         { "path": "AppDelegate.swift", "target-membership": [ "Chilli (iOS)/compile-sources" ] },
+        { "path": "SettingsView.swift", "target-membership": [ "Chilli (iOS)/compile-sources" ] },
+        { "path": "Chilli.entitlements" },
         { "path": "SceneDelegate.swift", "target-membership": [ "Chilli (iOS)/compile-sources" ] },
         {
           "kind": "variant-group",
@@ -207,6 +226,7 @@
         { "path": "<PRODUCTS>/Chilli.app", "id": "823CDD3630C9D1C200E1E774", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/Chilli.app", "id": "823CDD4830C9D1C200E1E774", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/Chilli Extension.appex", "id": "823CDD5430C9D1C200E1E774", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Chilli (iOS)/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/Chilli Share.appex", "id": "A1C0FFEE0000000000000001", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Chilli (iOS)/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Chilli Extension.appex", "id": "823CDD5E30C9D1C200E1E774", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Chilli (macOS)/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
     },
@@ -219,6 +239,7 @@
       "product-type": "application",
       "dependencies": [
         "Chilli Extension (iOS)",
+        "Chilli Share (iOS)",
       ],
       "build-phases": [
         "compile-sources",
@@ -237,11 +258,11 @@
         "CURRENT_PROJECT_VERSION": "1",
         "DEVELOPMENT_TEAM": "63N6N6N8KZ",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "CODE_SIGN_ENTITLEMENTS": "iOS (App)/Chilli.entitlements",
         "INFOPLIST_FILE": "iOS (App)/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Chilli",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
         "INFOPLIST_KEY_UILaunchStoryboardName": "LaunchScreen",
-        "INFOPLIST_KEY_UIMainStoryboardFile": "Main",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
@@ -361,6 +382,43 @@
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+        "VALIDATE_PRODUCT[config=Release]": "YES",
+      },
+    }, {
+      "name": "Chilli Share (iOS)",
+      "id": "A1C0FFEE0000000000000002",
+      "product": "id:A1C0FFEE0000000000000001",
+      "product-type": "app-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "iOS (Share)/Share.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "DEVELOPMENT_TEAM": "63N6N6N8KZ",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "iOS (Share)/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Chilli",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
+        "MARKETING_VERSION": "1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "pawelnowak.chilli.share",
+        "PRODUCT_NAME": "Chilli Share",
+        "SDKROOT": "iphoneos",
+        "SKIP_INSTALL": "YES",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1,2",
         "VALIDATE_PRODUCT[config=Release]": "YES",
