@@ -1,6 +1,9 @@
-# Chilli browser extension: privacy policy
+# Chilli browser extension and app: privacy policy
 
-Last updated: 2026-11-26
+Last updated: 2026-12-09
+
+This policy covers the Chilli browser extension (Chrome, Edge, Safari) and the Chilli app for
+iPhone, iPad and Mac, including its Share sheet extension.
 
 The Chilli extension is part of [Chilli](https://github.com/pawelmnowak1990-Now4czek/chilli), a free,
 open-source, self-hosted knowledge base. It has no backend of its own: it talks only to the Chilli
@@ -18,6 +21,8 @@ browser permission for it.
 | You click the toolbar icon, a "Save ... to Chilli" menu item, or press Alt+Shift+S | the page address and title; the selected text, the link or a screenshot of the visible part of the tab, depending on what you chose |
 | A page opens, while "Show what I already have" is on (the default; it can be turned off in the options) | the page address and title, to ask your server for related saves. Incognito tabs and your own server's pages are skipped. |
 | You click "Test connection" in the options | an empty test request with your token |
+| iPhone/iPad: you choose Chilli in the Share sheet | the text, link, photo or screenshot you shared (photos are scaled down to 2560 px first) |
+| iPhone/iPad: you tap "Save and test connection" in the app | an empty test request with your token |
 
 What your server does with a save (describing it with the AI model you configured, storing it in your
 database) is set by you on that server; see the Chilli README, section "Privacy".
@@ -27,6 +32,11 @@ database) is set by you on that server; see the Chilli README, section "Privacy"
 In the browser's local extension storage (`chrome.storage.local`, not synced to other devices): the
 server address, the capture token and the on/off setting for related saves. Nothing else, no history
 of pages or saves. Removing the extension deletes them.
+
+The iPhone and iPad app keeps the server address in its own app storage and the token in the
+device keychain, both shared only with its Share sheet extension (one App Group). Deleting the app
+deletes them. On iPhone and iPad the Safari extension does not look up related saves on its own;
+it asks only when you tap "Related saves".
 
 ## What the extension does not do
 

@@ -26,32 +26,51 @@ API support was checked against MDN browser-compat-data: `tabs.captureVisibleTab
 - First release: Mac, iPhone and iPad. Tests and App Store screenshots on the owner's own devices,
   no simulators.
 
-## Next steps (on a Mac with Xcode)
+## Done on the owner's MacBook (2026-12-09)
 
-1. Convert without copying the resources, so the project keeps pointing at `extension/`:
+- `xcrun safari-web-extension-converter extension --project-location safari --app-name Chilli
+  --bundle-identifier pawelnowak.chilli --swift --no-open --no-prompt` (Xcode 27.2). The project
+  file is Xcode's text format `safari/Chilli/Chilli.xcodeproj/project.xcproj`, readable and diffable.
+  The converter named the extension `pawelnowak.chilli.Extension`; renamed to the decided
+  `pawelnowak.chilli.extension` (project and `ViewController.swift`).
+- Team `63N6N6N8KZ` on all targets, automatic signing. Set by picking the team in Xcode: the
+  command-line `xcodebuild` from an agent session cannot use the owner's Xcode account, so device
+  builds and the first signing happen in the Xcode window (Cmd+B / Cmd+R).
+- macOS, tested by the owner against the real server: page, selection, link and screenshot saves
+  arrive and are processed. For a quick test without the app, Safari → Settings → Developer → **Add
+  Temporary Extension…** loads the `extension/` folder directly (gone after 24 h or a Safari quit).
+  Safari asks once per site for access when the extension reads the selection.
+- **Safari on iPhone reports a `contextMenus` object, but the menu never shows.** The first build
+  therefore saved silently on a tap, with no popup. `background.js` now also asks
+  `runtime.getPlatformInfo()`: `os === "ios"` means popup. Test: `menus:ios` variant in
+  `tests/test_extension.py`.
+- On iPhone and iPad the automatic related lookup is off: Safari showed an "additional permission
+  required" banner on every page, because the extension read each page's address. The popup's
+  **Related saves** button still works.
+- **Share extension** (new target `Chilli Share (iOS)`, bundle ID `pawelnowak.chilli.share`): text,
+  links, photos and screenshots from any app's Share sheet, one tap, a card that closes by itself.
+  Code: `safari/Chilli/iOS (Share)/` (`ShareViewController.swift`, `SharedContent.swift`) and
+  `Shared (Chilli)/` (`ChilliSettings.swift`: address in the App Group's UserDefaults, token in the
+  keychain under `group.pawelnowak.chilli`; `ChilliClient.swift`: POST /capture). The iOS app opens
+  into `SettingsView.swift` (address, token, Save and test connection). Tested by the owner on
+  iPhone: link from X, link from Safari, selected text, screenshot. Selected text shared from Safari
+  has no page address (Safari passes only the text).
+- Owner's decision: native share extension now, not a Shortcut, because a second, non-technical
+  person (with her own Chilli instance) will use it.
 
-   ```
-   xcrun safari-web-extension-converter extension \
-     --project-location safari --app-name Chilli \
-     --bundle-identifier pawelnowak.chilli --no-open
-   ```
+## How to run
 
-   (Check `--help` for the current flags: `--copy-resources` must stay off; macOS and iOS targets
-   are both created by default.) Commit `safari/` without `xcuserdata` and `DerivedData`.
-2. Signing: the owner's Apple Developer team in both app and extension targets.
-3. macOS: run the Mac scheme, enable Chilli in Safari → Settings → Extensions (for a local build:
-   Develop → Allow Unsigned Extensions). In the options enter the server and token (the owner types
-   the token), then **Test connection**: it checks `permissions.request` for one origin and an
-   authenticated fetch from the extension.
-4. Check against the real server: save page, selection, link, screenshot (right-click and the
-   toolbar), related badge and list. Things to watch in Safari: whether `chrome.*` calls return
-   promises (if not, use `browser.*`), whether `tab.url`/`tab.title` are filled for sites without
-   host access (the related badge needs them), and whether the background fetch to the server
-   works without CORS headers.
-5. iPhone and iPad: build the iOS scheme to the owner's device, enable the extension in Settings →
-   Apps → Safari → Extensions, test the popup buttons. If the service worker dies on iOS, fall
-   back to `background.scripts` with `persistent: false` for Safari only.
-6. App Store: listing texts (adapt `docs/dev/chrome-web-store.md`), privacy answers (no data
-   collected by the developer), screenshots from Mac, iPhone and iPad, review notes with the
-   demo server and a demo token. Update `docs/extension-privacy.md` and
-   `docs/guides/browser-extension.md` for Safari.
+- Tests (Chrome stays unchanged): `.venv/bin/pytest -q`.
+- Compile check without signing: `xcodebuild -project safari/Chilli/Chilli.xcodeproj -scheme
+  "Chilli (iOS)" -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build` (same with `Chilli (macOS)`).
+- Device: open the project in Xcode, scheme `Chilli (iOS)` → the device, Cmd+R.
+
+## Still to do
+
+1. iPad: run on the owner's iPad; check that `getPlatformInfo()` says `ios` there too (popup).
+2. Mac: the related-saves badge and list were not confirmed separately; the Mac extension target
+   has no outgoing-network sandbox entitlement (fetches run in Safari, which worked in the test).
+3. Later: the Safari extension could read the server and token from the app (native messaging
+   through `SafariWebExtensionHandler`), so they are typed once.
+4. App Store: texts, privacy and review notes in `docs/dev/app-store.md`; screenshots on the
+   owner's devices.
