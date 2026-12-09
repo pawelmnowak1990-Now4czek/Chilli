@@ -99,7 +99,7 @@ NOTE_SYSTEM = """You write a topic note in {owner}'s personal knowledge base, fr
 An AI assistant will read the note instead of the separate saves.
 
 Write in {language}:
-- note: Markdown, at most about 200 words. What the saves say on the subject: facts, advice, tools, \
+- note: Markdown, short enough to read in a minute. What the saves say on the subject: facts, advice, tools, \
 links between them. Cite the saves you use as [number]. Do not add knowledge that is not in the saves.
 - open_questions: up to 5 questions on the subject that the saves leave open.
 - outdated: saves that are clearly out of date or contradict another save, with a reason. Usually empty.

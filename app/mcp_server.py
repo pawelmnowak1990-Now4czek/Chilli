@@ -71,7 +71,8 @@ server = MCPServer(name="Chilli", instructions=build_instructions(language.owner
 async def search_saves(query: str, limit: int = 10, status: str | None = None) -> list[dict[str, Any]]:
     """Searches saves by content and meaning (full-text and semantic at once).
 
-    query: what you are looking for, in plain words, in Polish or English.
+    query: what you are looking for, in plain words. Words in the language the saves are described in
+        also match the full text; the semantic part understands other languages too.
     limit: how many results (default 10, max 50).
     status: optionally only saves with this status (nowy, przejrzany, wykorzystany, archiwum).
     """
@@ -117,7 +118,13 @@ async def get_save(save_id: str) -> dict[str, Any]:
 
 @server.tool()
 async def list_recent(days: int = 7, status: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
-    """Saves from the last days, newest first (e.g. for a weekly summary)."""
+    """Saves from the last `days` days, newest first (e.g. for a weekly summary). Hidden duplicates
+    are left out: the save they duplicate stands for them.
+
+    days: how many days back (default 7).
+    status: optionally only saves with this status (nowy, przejrzany, wykorzystany, archiwum).
+    limit: how many results (default 20, max 100).
+    """
 
     def run() -> list[dict[str, Any]]:
         with db.connect() as conn:
@@ -128,7 +135,12 @@ async def list_recent(days: int = 7, status: str | None = None, limit: int = 20)
 
 @server.tool()
 async def set_status(save_id: str, status: str, note: str | None = None) -> dict[str, Any]:
-    """Changes a save's status (nowy, przejrzany, wykorzystany, archiwum) and optionally adds a note."""
+    """Changes a save's status (nowy, przejrzany, wykorzystany, archiwum).
+
+    note: optional; replaces the save's current note (it is not appended). Omit it to keep the note.
+    The save's reminder is cleared when the new status is wykorzystany or archiwum, or when the
+    reminder date has already passed; a reminder for a future date stays.
+    """
 
     def run() -> bool:
         with db.connect() as conn:

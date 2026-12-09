@@ -90,7 +90,7 @@ Change something:
 
 | Tool | What it does |
 | --- | --- |
-| `set_status(save_id, status, note)` | Set the status (`nowy` new, `przejrzany` reviewed, `wykorzystany` used, `archiwum` archive) and an optional note. |
+| `set_status(save_id, status, note)` | Set the status (`nowy` new, `przejrzany` reviewed, `wykorzystany` used, `archiwum` archive) and an optional note, which replaces the current one. |
 | `upsert_project(name, description, active, own_sites)` | Add or change a project; the description is what saves are rated against. `own_sites` lists pages you publish for it (`example.com`, `github.com/you/repo`): saves and feed entries from them are marked `own_project` and kept out of `top_saves`, `from_archive` and `feed_highlights`. |
 | `remind_save(save_id, days)` | Remind about a save in N days (0 clears it). |
 | `add_feed(url)` | Subscribe to an RSS/Atom feed; its entries get rated against your projects. |
