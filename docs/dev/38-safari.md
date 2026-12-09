@@ -82,3 +82,6 @@ API support was checked against MDN browser-compat-data: `tabs.captureVisibleTab
    has no outgoing-network sandbox entitlement (fetches run in Safari, which worked in the test).
 4. App Store: texts, privacy and review notes in `docs/dev/app-store.md`; screenshots on the
    owner's devices.
+5. Version 1.1 (owner's decision, 2026-12-09: submit 1.0 first): Share sheet extension on the Mac
+   and a settings screen in the Mac app, so the Mac Safari extension also takes its settings from
+   the app.
