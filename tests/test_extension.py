@@ -29,6 +29,12 @@ def test_manifest_points_only_at_existing_files() -> None:
         assert (EXTENSION / name).is_file(), name
 
 
+def test_description_fits_app_store_limit() -> None:
+    # App Store validation rejects a Safari extension whose description is over 112 characters
+    # (Chrome allows 132).
+    assert len(manifest()["description"]) <= 112
+
+
 def test_chrome_manifest_has_no_native_messaging() -> None:
     # nativeMessaging would add an install warning in Chrome and a new store review; only Safari needs it.
     assert "nativeMessaging" not in manifest()["permissions"]
