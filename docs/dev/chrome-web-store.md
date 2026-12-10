@@ -24,8 +24,9 @@ Edge: [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/) (
 ## Store listing
 
 - **Name:** Chilli
-- **Summary** (max 132 characters): Save a page, selection or tab screenshot to your own Chilli knowledge base in one click, and see what you already saved about it.
-  (Same as `description` in `manifest.json`, which the store uses.)
+- **Summary** (max 132 characters): Save a page, selection or screenshot to your Chilli knowledge base and see what you already saved about it.
+  (Same as `description` in `manifest.json`, which the store uses. Keep it at 112 characters or fewer:
+  the App Store rejects a longer one in the Safari extension.)
 - **Category:** Productivity → Tools (or Workflow & Planning)
 - **Language:** English
 - **Description:**
