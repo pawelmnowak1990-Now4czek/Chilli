@@ -199,7 +199,7 @@ Run inside the api container (`docker compose exec api python -m app.<name>`). W
 | `app.reprocess [ids...] [--apply]` | process again links that were saved without content |
 | `app.refetch [--apply]` | fetch the page copy for links that have none |
 | `app.dedupe [--apply]` | find and merge duplicates in existing saves |
-| `app.curator [--groups \| --apply] [--max-topics N]` | group saves into topics and write topic notes ([details](../dev/34-curator.md)) |
+| `app.curator [--groups \| --apply] [--max-topics N]` | group saves into topics and write topic notes; runs by itself nightly with `CURATOR_ENABLED=true` ([guide](curator.md)) |
 | `app.export` | the ZIP export above |
 
 Processing that failed is stored in the `error` column and not retried automatically (so a broken

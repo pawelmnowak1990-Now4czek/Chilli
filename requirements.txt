@@ -11,3 +11,4 @@ httpx             # fetching pages behind links
 trafilatura       # extracting article text from HTML
 mcp               # MCP server (Streamable HTTP) for AI clients
 feedparser        # RSS/Atom feeds (subscriptions, app/feeds.py)
+tzdata            # time zone names for TIMEZONE, in case the image has no system time zone files

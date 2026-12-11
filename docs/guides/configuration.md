@@ -24,6 +24,7 @@ put it in `.env`, run `docker compose up -d` and update the phone shortcuts, the
 | --- | --- | --- |
 | `CONTENT_LANGUAGE` | `en` | Language of titles, summaries, tags and rating reasons, as an ISO 639-1 code (`en`, `pl`, `de`, `pt-BR`...). Transcribed text always stays in its original language. The active value is logged at startup. |
 | `OWNER_NAME` | empty | How the prompts and the MCP instructions name you; empty = "the owner". |
+| `TIMEZONE` | `Europe/Warsaw` | Your time zone, as an IANA name (`Europe/Warsaw`, `America/New_York`, `UTC`...). It decides what "today" means for reminders and the archive, the day in export file names, and the hour of the nightly curator run. A name the server does not know stops the service at startup with a message. |
 
 ## Model
 
@@ -65,6 +66,8 @@ How structured output works with OpenAI-compatible servers, and what is untested
 | `CURATOR_MODEL` | empty | Model for the curator (`python -m app.curator`); empty = the text model (`LLM_MODEL`). A cheaper model keeps the cost down. |
 | `CURATOR_MAX_TOPICS` | `10` | Hard limit on model calls in one curator run (grouping and notes together), so the cost limit. Override once with `--max-topics`. |
 | `CURATOR_MIN_SAVES` | `3` | How many saves a new topic needs. |
+| `CURATOR_ENABLED` | `false` | Run the curator by itself once a night ([topic notes](curator.md)). Off by default, because every run calls the model on your key. Nights with nothing new cost nothing. |
+| `CURATOR_TIME` | `03:30` | Local time of the nightly run (`HH:MM`, in `TIMEZONE`). The run starts within five minutes of it. |
 | `LOG_SEARCH_MISSES` | `false` | Log `search_saves` questions that found nothing close (no full-text hit, no save within `GAP_MATCH_DISTANCE`) in the `search_misses` table. Stores the text of your questions, so it is off by default; repeated misses become knowledge gaps on the next curator run. |
 
 ## X bookmarks import (optional)

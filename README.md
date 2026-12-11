@@ -82,7 +82,7 @@ License: MIT, see [LICENSE](LICENSE).
 - Hybrid search (full-text plus semantic, with a local embedding model that needs no API).
 - Duplicate merging (a screenshot and a link of the same page become one finding).
 - Usefulness rating per project, "from the archive" recall, reminders, RSS subscriptions rated by project.
-- Topic notes written by the curator (`python -m app.curator`), readable over MCP (`list_topics`, `get_topic`)
+- Topic notes written by the curator (nightly with `CURATOR_ENABLED=true`, or `python -m app.curator`), readable over MCP (`list_topics`, `get_topic`)
   and included in the export.
 - X bookmarks import (optional): new bookmarks are fetched every 30 minutes and saved like a shared link;
   OAuth 2.0 with your own X app, off unless configured. Guide: [docs/guides/x-bookmarks.md](docs/guides/x-bookmarks.md).
@@ -99,7 +99,9 @@ say together and what is still open, each point linked to its save. Saves that l
 contradict another one are reported as knowledge gaps. Search results then name their topic, and your
 assistant can read the whole note with `get_topic`.
 
-It runs only when you start it, on your server:
+Set `CURATOR_ENABLED=true` and it runs by itself once a night at `CURATOR_TIME` (default 03:30) in
+your `TIMEZONE`. Nights with nothing new cost nothing, and restarts never add a run. It is off by
+default, because every run calls the model on your key. You can also run it by hand:
 
 ```bash
 docker compose exec api python -m app.curator            # preview, free: what it would do
@@ -110,7 +112,7 @@ docker compose exec api python -m app.curator --apply    # assign saves and writ
 Every model call in a run counts against `CURATOR_MAX_TOPICS` (default 10), so a run costs cents on
 Claude Sonnet and nothing on a local model. Assistants only read notes; they never edit them. A note
 you are happy with can be locked (for now with one SQL `UPDATE`), and new saves are then only listed under it.
-Details: [docs/dev/34-curator.md](docs/dev/34-curator.md).
+Guide: [docs/guides/curator.md](docs/guides/curator.md).
 
 ## Requirements
 
@@ -169,6 +171,7 @@ Reports of what works are welcome. Details: [docs/guides/configuration.md](docs/
 - [Browser extension](docs/guides/browser-extension.md)
 - [AI clients over MCP](docs/guides/mcp-clients.md)
 - [Daily and weekly digests](docs/guides/digests.md)
+- [Topic notes: the nightly curator](docs/guides/curator.md)
 - [X bookmarks import (optional)](docs/guides/x-bookmarks.md)
 - [Build log (developer notes)](docs/dev/README.md)
 
