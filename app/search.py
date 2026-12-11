@@ -11,6 +11,8 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
+from app.config import settings
+
 STATUSES = ("nowy", "przejrzany", "wykorzystany", "archiwum")
 
 # Columns returned in result lists (without the long content_text, so we do not flood the conversation).
@@ -134,9 +136,9 @@ def set_status(conn: psycopg.Connection, save_id: UUID, status: str, note: str |
         """UPDATE saves SET status = %(status)s, note = coalesce(%(note)s, note),
                remind_at = CASE
                    WHEN %(status)s IN ('wykorzystany', 'archiwum')
-                     OR remind_at <= (now() AT TIME ZONE 'Europe/Warsaw')::date THEN NULL
+                     OR remind_at <= (now() AT TIME ZONE %(tz)s)::date THEN NULL
                    ELSE remind_at END
            WHERE id = %(id)s""",
-        {"status": status, "note": note, "id": save_id},
+        {"status": status, "note": note, "id": save_id, "tz": settings.timezone},
     )
     return result.rowcount == 1

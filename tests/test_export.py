@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import psycopg
+import pytest
 
 from app import export
 
@@ -96,3 +97,18 @@ def test_eksport_markdown_i_oceny(db_conn: psycopg.Connection, images_dir: Path)
             f"![screenshot](../images/{save_id}.webp)",
         ):
             assert expected in note, expected
+
+
+def test_export_file_names_use_the_owners_date(db_conn: psycopg.Connection, images_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import settings
+
+    db_conn.execute("""INSERT INTO saves (source_type, url, title, created_at)
+                       VALUES ('link', 'https://a.pl', 'Late', '2026-11-20 23:30+00')""")
+    names = {}
+    for zone in ("Europe/Warsaw", "America/New_York"):
+        monkeypatch.setattr(settings, "timezone", zone)
+        buffer = io.BytesIO()
+        export.write_export(db_conn, buffer)
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            names[zone] = [n[len("markdown/"):len("markdown/") + 10] for n in archive.namelist() if n.startswith("markdown/")]
+    assert names == {"Europe/Warsaw": ["2026-11-21"], "America/New_York": ["2026-11-20"]}

@@ -27,6 +27,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from app import topics
+from app.config import settings
 
 # All columns except the vector. An explicit list, so that a new column does not slip into the export by accident.
 EXPORT_COLUMNS = """id, created_at, source_type, image_path, url, source_app, title, summary,
@@ -113,10 +114,11 @@ def topic_to_markdown(topic: dict[str, Any], save_files: dict[str, tuple[str, st
 def write_export(conn: psycopg.Connection, out: IO[bytes]) -> int:
     """Writes the ZIP to `out` (a file or a stream). Returns the number of exported saves."""
     with conn.cursor(row_factory=dict_row) as cur:
-        # local_date: the day of the save in Warsaw, for the Markdown file name (it is not in the JSON).
+        # local_date: the day of the save in TIMEZONE, for the Markdown file name (it is not in the JSON).
         cur.execute(
-            f"""SELECT {EXPORT_COLUMNS}, (created_at AT TIME ZONE 'Europe/Warsaw')::date AS local_date
-                FROM saves ORDER BY created_at"""
+            f"""SELECT {EXPORT_COLUMNS}, (created_at AT TIME ZONE %s)::date AS local_date
+                FROM saves ORDER BY created_at""",
+            (settings.timezone,),
         )
         rows = cur.fetchall()
     ratings = _ratings(conn)

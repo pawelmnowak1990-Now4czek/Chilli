@@ -21,7 +21,7 @@ from collections.abc import Callable
 import psycopg
 
 from app import db, demo_data
-from app.recall import TIMEZONE
+from app.config import settings
 
 DEMO_TAG = "demo"
 DEMO_NOTE = "Demo data from python -m app.demo_seed (remove with --remove --apply)"
@@ -103,7 +103,7 @@ def _insert_save(conn: psycopg.Connection, save: demo_data.DemoSave, vector: lis
             "source_app": save.source_app, "title": save.title, "summary": save.summary,
             "content": save.content_text, "kind": save.kind, "tags": [*save.tags, DEMO_TAG],
             "vector": vector_text, "status": save.status, "note": DEMO_NOTE,
-            "reminder": save.reminder_due, "tz": TIMEZONE,
+            "reminder": save.reminder_due, "tz": settings.timezone,
         },
     ).fetchone()
     for project_name, (score, reason) in save.ratings.items():

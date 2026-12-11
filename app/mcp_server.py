@@ -229,7 +229,7 @@ async def from_archive(limit: int = 2) -> list[dict[str, Any]]:
 
 @server.tool()
 async def remind_save(save_id: str, days: int = 7) -> dict[str, Any]:
-    """Remind about a save in `days` days (counted from today's date in Warsaw; 0 clears the reminder).
+    """Remind about a save in `days` days (counted from today's date in the owner's time zone; 0 clears the reminder).
     The save appears in due_reminders on the due date and stays there until its status changes (set_status).
     Changing the status before the due date does not clear the reminder, unless it is 'wykorzystany' or 'archiwum'."""
 
