@@ -4,7 +4,7 @@ Stage 7c of the knowledge loop ([27-knowledge-gaps.md](27-knowledge-gaps.md) has
 report gaps; the curator turns many saves on one subject into a topic note that an assistant reads
 instead of ten separate results, and turns repeated empty searches into gaps. Nothing runs on its own
 yet: the curator is a command, and search misses are off by default. The background schedule, the
-`doctor` line and a `TIMEZONE` setting are stage 7d.
+`doctor` line and a `TIMEZONE` setting are stage 7d ([39-curator-schedule.md](39-curator-schedule.md)).
 
 ## Spec
 

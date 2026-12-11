@@ -24,6 +24,8 @@ ANSWERS = {
     "LLM_BASE_URL": "",
     "CONTENT_LANGUAGE": "pl",
     "OWNER_NAME": "Ana",
+    "TIMEZONE": "America/New_York",
+    "CURATOR_ENABLED": "",
     "CHILLI_PORT": "",
 }
 
@@ -92,6 +94,7 @@ def test_env_loads_in_the_app_settings(tmp_path: Path, stub_bin: Path) -> None:
     assert loaded.capture_token == values["CAPTURE_TOKEN"]
     assert loaded.mcp_secret_in_url is False
     assert loaded.content_language == "pl" and loaded.owner_name == "Ana"
+    assert loaded.timezone == "America/New_York" and loaded.curator_enabled is False
 
 
 def test_refuses_to_overwrite_existing_env(tmp_path: Path, stub_bin: Path) -> None:
@@ -264,3 +267,19 @@ def test_doctor_problems_are_reported_once_without_retries(tmp_path: Path, stub_
     assert sum("app.doctor" in c for c in docker_calls(stub_bin)) == 1
     assert "The doctor found problems" in result.stdout
     assert "Capture token" in result.stdout
+
+
+def test_timezone_defaults_to_this_servers_zone_and_the_curator_can_be_turned_on(tmp_path: Path, stub_bin: Path) -> None:
+    result = run(tmp_path, stub_bin, "--no-start", TIMEZONE="", CURATOR_ENABLED="true")
+    assert result.returncode == 0, result.stderr
+    loaded = Settings(_env_file=tmp_path / ".env")  # type: ignore[call-arg]
+    assert loaded.curator_enabled is True
+    # Same as the script: one level of the /etc/localtime link, not the fully resolved path.
+    link = os.readlink("/etc/localtime") if os.path.islink("/etc/localtime") else ""
+    expected = link.split("/zoneinfo/", 1)[1] if "/zoneinfo/" in link else "UTC"
+    assert loaded.timezone == expected
+
+
+def test_curator_answer_must_be_true_or_false(tmp_path: Path, stub_bin: Path) -> None:
+    result = run(tmp_path, stub_bin, "--no-start", CURATOR_ENABLED="yes")
+    assert result.returncode != 0 and "CURATOR_ENABLED must be true or false" in result.stderr + result.stdout

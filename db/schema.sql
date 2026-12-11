@@ -91,7 +91,7 @@ CREATE INDEX IF NOT EXISTS save_projects_project_idx ON save_projects (project_i
 ALTER TABLE saves ADD COLUMN IF NOT EXISTS rated_at timestamptz;
 
 -- Stage 4: resurfacing saves (the "From the archive" section and reminders, app/recall.py).
--- The reminder day, counted by the date in Warsaw and not by the hour: a reminder set
+-- The reminder day, counted by the date in TIMEZONE (the owner's time zone) and not by the hour: a reminder set
 -- in the evening "in 7 days" should land in the morning review of the seventh day, not the eighth.
 -- It is cleared by a status change (set_status) or by remind_save with days = 0.
 ALTER TABLE saves ADD COLUMN IF NOT EXISTS remind_at date;
@@ -288,4 +288,13 @@ ALTER TABLE knowledge_gaps ADD COLUMN IF NOT EXISTS client text NOT NULL DEFAULT
 CREATE TABLE IF NOT EXISTS curator_offers (
     save_id     uuid PRIMARY KEY REFERENCES saves (id) ON DELETE CASCADE,
     offered_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- The nightly curator (CURATOR_ENABLED, app/curator_schedule.py) remembers here which night it has
+-- already handled, including nights it skipped because there was nothing new. Without it a restart
+-- during the day would take an idle night for a missed one and run in the middle of the day.
+-- One row at most (id is always 1).
+CREATE TABLE IF NOT EXISTS curator_schedule (
+    id            integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    checked_slot  timestamptz NOT NULL   -- the scheduled moment (CURATOR_TIME on some day) last handled
 );

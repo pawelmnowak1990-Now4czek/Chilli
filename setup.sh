@@ -11,6 +11,7 @@
 #        CHILLI_WEBSERVER (caddy | nginx | none), CHILLI_DOMAIN (e.g. chilli.example.com),
 #        LLM_PROVIDER (anthropic | openai), LLM_MODEL, LLM_API_KEY, LLM_BASE_URL,
 #        CONTENT_LANGUAGE (default en), OWNER_NAME (optional),
+#        TIMEZONE (default: this server's zone, else UTC), CURATOR_ENABLED (true | false, default false),
 #        CHILLI_PORT (nginx and none only; host port of the api, default 8000).
 #
 # Nothing here needs root. Secrets are printed once, to this terminal, at the end; they are not
@@ -176,6 +177,14 @@ esac
 
 ask CONTENT_LANGUAGE "Language of titles and summaries (ISO code: en, pl, de...)" "en"
 ask OWNER_NAME "Your name, as the AI should call you (optional)" ""
+# This server's own zone is the best guess: /etc/localtime is a link into .../zoneinfo/<name>.
+DEFAULT_TIMEZONE="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
+ask TIMEZONE "Your time zone, e.g. Europe/Warsaw or America/New_York (reminders and the nightly run follow it)" "${DEFAULT_TIMEZONE:-UTC}"
+ask CURATOR_ENABLED "Write topic notes by itself every night? Nights with new saves cost a few model calls (true/false)" "false"
+case "$CURATOR_ENABLED" in
+    true|false) ;;
+    *) fail "CURATOR_ENABLED must be true or false" ;;
+esac
 
 # --- secrets ------------------------------------------------------------------------------------
 
@@ -211,6 +220,8 @@ TMP_ENV="$ENV_FILE.tmp.$$"
     echo "LLM_BASE_URL=$LLM_BASE_URL"
     echo "CONTENT_LANGUAGE=$CONTENT_LANGUAGE"
     echo "OWNER_NAME=$OWNER_NAME"
+    echo "TIMEZONE=$TIMEZONE"
+    echo "CURATOR_ENABLED=$CURATOR_ENABLED"
     # Only when it differs from the default, so a plain install keeps the default compose setup.
     if [ "$CHILLI_PORT" != "8000" ]; then
         echo "CHILLI_PORT=$CHILLI_PORT"

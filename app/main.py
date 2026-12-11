@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import capture, db, feeds, language, mcp_server, processing, related, x_bookmarks, x_routes
+from app import capture, curator_schedule, db, feeds, language, mcp_server, processing, related, x_bookmarks, x_routes
 from app.config import settings
 
 # Messages from background processing (INFO and above) go to `docker compose logs api`.
@@ -52,6 +52,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
       (daemon=True: the thread does not block shutdown).
     - Another thread fetches subscribed RSS feeds every few hours (app/feeds.py).
     - With the X import on, one more thread fetches new X bookmarks (app/x_bookmarks.py).
+    - With CURATOR_ENABLED, one more thread runs the curator once a night (app/curator_schedule.py).
     - The MCP server needs its session manager running for the lifetime of the app.
     """
     language.log_active_language()
@@ -64,6 +65,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     feeds.start_background_polling()
     # Only with X_CLIENT_ID and X_CLIENT_SECRET set (app/x_bookmarks.py).
     x_bookmarks.start_background_polling()
+    curator_schedule.start_background_schedule()
     if mcp_app is None:
         yield
     else:

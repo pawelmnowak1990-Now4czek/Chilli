@@ -143,3 +143,48 @@ def test_no_llm_flag_skips_the_call(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor, "run_all", lambda no_llm: seen.append(no_llm) or [])
     doctor.main(["--no-llm"])
     assert seen == [True]
+
+
+# --- TIMEZONE, CURATOR_TIME and the nightly curator ---
+
+
+@pytest.mark.parametrize(("name", "value"), [("timezone", "Mars/Olympus"), ("timezone", ""), ("curator_time", "25:00"), ("curator_time", "3.30")])
+def test_bad_time_settings_stop_at_startup(name: str, value: str) -> None:
+    with pytest.raises(ValueError, match=name.upper()):
+        make_settings(**{name: value})
+
+
+def test_time_settings_are_read_leniently() -> None:
+    s = make_settings(timezone=" America/New_York ", curator_time="3:05")
+    assert (s.timezone, str(s.curator_clock()), s.zone().key) == ("America/New_York", "03:05:00", "America/New_York")
+    assert statuses(doctor.check_settings(s))["TIMEZONE"] == OK
+
+
+def test_curator_check_off_by_default() -> None:
+    result = doctor.check_curator(make_settings(), lambda: pytest.fail("read the database"))
+    assert (result.status, "CURATOR_ENABLED=false" in result.detail) == (OK, True)
+
+
+def test_curator_check_reads_the_last_run(db_conn: psycopg.Connection, database_url: str) -> None:
+    s = make_settings(curator_enabled=True)
+
+    def check() -> Result:
+        return doctor.check_curator(s, lambda: psycopg.connect(database_url))
+
+    assert check().status == OK and "no run yet" in check().detail
+    db_conn.execute("INSERT INTO curator_runs (started_at, finished_at, llm_calls) VALUES (now() - interval '3 hours', now(), 4)")
+    assert (check().status, "last run 3 h ago, 4 model calls, no errors" in check().detail) == (OK, True)
+    db_conn.execute("INSERT INTO curator_runs (started_at, finished_at, error) VALUES (now() - interval '10 minutes', now(), 'grouping: 401\nmore')")
+    assert (check().status, check().detail.endswith("error: grouping: 401")) == (WARN, True)
+    db_conn.execute("INSERT INTO curator_runs (started_at) VALUES (now())")  # running right now: fine
+    assert check().status == OK
+    db_conn.execute("DELETE FROM curator_runs")
+    db_conn.execute("INSERT INTO curator_runs (started_at) VALUES (now() - interval '3 days')")
+    assert (check().status, "3 days ago and never finished" in check().detail) == (WARN, True)
+
+
+def test_curator_check_reports_an_unreadable_database() -> None:
+    def broken() -> Any:
+        raise psycopg.OperationalError("connection refused")
+
+    assert doctor.check_curator(make_settings(curator_enabled=True), broken).status == FAIL

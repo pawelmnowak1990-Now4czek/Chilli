@@ -4,6 +4,10 @@ Everything that differs between a laptop and the server, or is a secret, goes he
 than into the code. That way changing the model or a key does not touch any logic.
 """
 
+from datetime import time
+from zoneinfo import ZoneInfo
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -93,6 +97,16 @@ class Settings(BaseSettings):
     curator_max_topics: int = 10
     # How many saves a new topic needs before it gets a note.
     curator_min_saves: int = 3
+    # Run the curator by itself once a night (app/curator_schedule.py). Off by default: every run
+    # calls the model on the owner's key, so the owner turns it on knowingly.
+    curator_enabled: bool = False
+    # Local time of the nightly run (HH:MM, in TIMEZONE). Nights with nothing new cost nothing.
+    curator_time: str = "03:30"
+
+    # The owner's time zone (an IANA name such as Europe/Warsaw, America/New_York or UTC). It decides
+    # what "today" means for reminders and the archive, the day in export file names, and the hour of
+    # the nightly curator run. The default keeps instances set up before this setting unchanged.
+    timezone: str = "Europe/Warsaw"
 
     # Whether the server may fetch pages and feeds on private, loopback or link-local addresses
     # (app/safe_urls.py). Off: a saved link, or a redirect from one, cannot make the server read its
@@ -112,6 +126,39 @@ class Settings(BaseSettings):
     # First sync: true = import every bookmark X still returns (up to about 800);
     # false = only mark the current ones as seen, so only bookmarks added later come in.
     x_bookmarks_backfill: bool = False
+
+    # Validators run when the settings are read, so a typo stops the service at startup with a
+    # readable message instead of failing at 3:30 at night.
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        value = value.strip()
+        try:
+            ZoneInfo(value)
+        except (ValueError, KeyError) as error:  # ZoneInfoNotFoundError is a KeyError
+            raise ValueError(f"TIMEZONE {value!r} is not a known time zone; use a name like Europe/Warsaw or UTC") from error
+        return value
+
+    @field_validator("curator_time")
+    @classmethod
+    def _clock_time(cls, value: str) -> str:
+        parse_clock(value)
+        return value.strip()
+
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
+
+    def curator_clock(self) -> time:
+        return parse_clock(self.curator_time)
+
+
+def parse_clock(value: str) -> time:
+    """'3:30' or '03:30' -> time(3, 30). Raises ValueError with the setting's name otherwise."""
+    try:
+        hours, minutes = value.strip().split(":")
+        return time(int(hours), int(minutes))
+    except ValueError as error:
+        raise ValueError(f"CURATOR_TIME {value!r} must be a time like 03:30") from error
 
 
 # One shared instance imported by the rest of the code.
