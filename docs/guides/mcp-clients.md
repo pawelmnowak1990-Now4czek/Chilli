@@ -108,10 +108,11 @@ is called for it. When you later save something close in meaning to an open gap,
 `candidate`, and the daily digest asks you whether it is answered. Say "yes, close it" and the
 assistant calls `resolve_gap`. A gap is never closed without you.
 
-Topic notes come from the curator, which you run on the server: `python -m app.curator` shows what it
-would do for free, `--groups` shows the topics it proposes (one model call), and `--apply` writes the
-notes. Search results then name their `topic`, and assistants can read the whole note with `get_topic`.
-Assistants never edit notes. See [docs/dev/34-curator.md](../dev/34-curator.md) for the details and costs.
+Topic notes come from the curator on the server: once a night with `CURATOR_ENABLED=true`, or by hand
+(`python -m app.curator` shows what it would do for free, `--groups` shows the topics it proposes with
+one model call, and `--apply` writes the notes). Search results then name their `topic`, and assistants
+can read the whole note with `get_topic`. Assistants never edit notes. See the
+[curator guide](curator.md) for the schedule and costs.
 
 Start by describing your projects: "Add a Chilli project 'Garden' about growing vegetables on a balcony",
 then `python -m app.rerate --apply` on the server rates existing saves against it.

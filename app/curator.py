@@ -1,7 +1,7 @@
 """The curator: groups saves into topic notes, turns repeated search misses into knowledge gaps,
 and points at open gaps that a topic's saves may answer.
 
-Run by hand (a scheduled run in the background comes later):
+Runs by itself once a night with CURATOR_ENABLED=true (app/curator_schedule.py), or by hand:
     docker compose exec api python -m app.curator                 # preview: no model call, writes nothing
     docker compose exec api python -m app.curator --groups        # one model call, shows proposed topics, writes nothing
     docker compose exec api python -m app.curator --apply         # the real run
@@ -16,6 +16,10 @@ One run, in order:
    Saves the model calls out of date become 'stale' gaps (client 'curator'); open gaps close in meaning
    to the topic's saves become 'candidate'.
 4. A row in curator_runs with the counts and errors.
+
+Only one run at a time: a run holds a Postgres advisory lock (a named lock that lives as long as the
+connection that took it), so a run started by hand while the nightly one works stops at once with a
+message instead of writing the same notes twice. A killed run releases the lock with its connection.
 
 CURATOR_MAX_TOPICS caps all model calls of a run, grouping included, failed calls included.
 Each topic note is written in its own transaction: a failure leaves the other topics written,
@@ -44,6 +48,13 @@ GROUP_BATCH = 120
 NOTE_SAVES = 40
 # A search miss becomes a gap when asked this many times (similar wording counts as the same question).
 MISS_REPEATS = 2
+# Key of the advisory lock that keeps two runs apart. Any number works, as long as nothing else in this
+# database uses the same one.
+LOCK_KEY = 7_420_001
+
+
+class CuratorBusy(RuntimeError):
+    """Another curator run holds the lock."""
 
 Embedder = Callable[[str], list[float]]
 
@@ -156,6 +167,31 @@ def repeated_misses(conn: psycopg.Connection) -> list[list[tuple[int, str, str]]
     return groups
 
 
+def count_never_offered(conn: psycopg.Connection) -> int:
+    """Saves without a topic that no grouping call has seen yet. Saves that were offered and fit no
+    topic do not count: offering them again alone would cost a model call for the same answer."""
+    row = conn.execute(
+        """SELECT count(*) FROM saves s
+           LEFT JOIN topic_saves ts ON ts.save_id = s.id
+           LEFT JOIN curator_offers o ON o.save_id = s.id
+           WHERE s.processed_at IS NOT NULL AND s.duplicate_of IS NULL AND ts.save_id IS NULL
+             AND o.save_id IS NULL"""
+    ).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def has_work(conn: psycopg.Connection, min_saves: int) -> bool:
+    """Whether a run would do anything new: repeated search misses, saves no grouping call has seen
+    (and enough of them to start a topic when there are no topics yet), or topics with new saves.
+    The nightly run skips nights without work, so they cost no model call and leave no row."""
+    if pending_topics(conn) or repeated_misses(conn):
+        return True
+    if count_never_offered(conn) == 0:
+        return False
+    return bool(existing_topics(conn)) or count_unassigned(conn) >= min_saves
+
+
 def topic_items(conn: psycopg.Connection, topic_id: int, limit: int = NOTE_SAVES) -> list[SaveItem]:
     rows = conn.execute(
         """SELECT s.id, coalesce(s.title, ''), coalesce(s.summary, ''), s.tags, s.created_at::date
@@ -266,7 +302,21 @@ def write_pending_notes(budget: CallBudget, model: str, embed: Embedder, report:
 
 
 def run(provider: LLMProvider, model: str, embed: Embedder, max_calls: int, min_saves: int) -> RunReport:
-    """The real run (--apply). Writes a curator_runs row even when steps fail."""
+    """The real run (--apply and the nightly run). Writes a curator_runs row even when steps fail.
+    Raises CuratorBusy, without writing anything, when another run holds the lock."""
+    with db.connect() as lock_conn:
+        # autocommit: the lock connection only holds the lock, so it should not sit in an open transaction.
+        lock_conn.autocommit = True
+        got = lock_conn.execute("SELECT pg_try_advisory_lock(%s)", (LOCK_KEY,)).fetchone()
+        if not got or not got[0]:
+            raise CuratorBusy("another curator run is in progress")
+        try:
+            return _run_unlocked(provider, model, embed, max_calls, min_saves)
+        finally:
+            lock_conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))
+
+
+def _run_unlocked(provider: LLMProvider, model: str, embed: Embedder, max_calls: int, min_saves: int) -> RunReport:
     report = RunReport()
     budget = CallBudget(provider, max_calls)
     with db.connect() as conn:
@@ -379,7 +429,11 @@ def main(argv: list[str] | None = None) -> None:
     from app import embeddings
 
     provider, model = _provider_and_model()
-    report = run(provider, model, embeddings.embed_query, max_calls, min_saves)
+    try:
+        report = run(provider, model, embeddings.embed_query, max_calls, min_saves)
+    except CuratorBusy:
+        print("another curator run is in progress (maybe the nightly one); try again when it ends")
+        raise SystemExit(1) from None
     print(f"saves assigned: {report.saves_assigned}, notes written: {report.topics_written}, "
           f"gaps reported: {report.gaps_reported}, gaps matched: {report.gaps_matched}, "
           f"model calls: {report.llm_calls}")

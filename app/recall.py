@@ -7,8 +7,8 @@
 - Reminders: the owner asks "remind me in N days", and the summary shows saves whose date has
   passed (due_reminders), until the status changes.
 
-"Today" is always computed in the Europe/Warsaw time zone, because that is where the morning summary
-runs; the server and the database work in UTC.
+"Today" is computed in the owner's time zone (TIMEZONE, default Europe/Warsaw), because that is where
+the morning summary is read; the server and the database work in UTC.
 """
 
 from datetime import date, timedelta
@@ -18,9 +18,8 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
+from app.config import settings
 from app.search import LIST_COLUMNS, _jsonable
-
-TIMEZONE = "Europe/Warsaw"
 
 # The "From the archive" window in days and the rating threshold. Constants, not .env:
 # a product decision, not configuration.
@@ -32,11 +31,11 @@ ARCHIVE_MIN_SCORE = 7
 MAX_REMINDER_DAYS = 365
 
 
-def warsaw_today(conn: psycopg.Connection, at: str | None = None) -> date:
-    """Today's date in Warsaw according to the database clock. `at` lets tests pass any moment.
+def local_today(conn: psycopg.Connection, at: str | None = None) -> date:
+    """Today's date in TIMEZONE according to the database clock. `at` lets tests pass any moment.
     `AT TIME ZONE` turns a moment (timestamptz) into local time in the given zone."""
     row = conn.execute(
-        "SELECT (coalesce(%s::timestamptz, now()) AT TIME ZONE %s)::date", (at, TIMEZONE)
+        "SELECT (coalesce(%s::timestamptz, now()) AT TIME ZONE %s)::date", (at, settings.timezone)
     ).fetchone()
     assert row is not None
     return row[0]
@@ -50,7 +49,7 @@ def from_archive(conn: psycopg.Connection, limit: int = 2, today: date | None = 
     without remembering in the database what was already shown.
     """
     if today is None:
-        today = warsaw_today(conn)
+        today = local_today(conn)
     sql = f"""
         WITH scored AS (
             SELECT sp.save_id, max(sp.score) AS best_score
@@ -75,19 +74,19 @@ def from_archive(conn: psycopg.Connection, limit: int = 2, today: date | None = 
     """
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(sql, {
-            "min_score": ARCHIVE_MIN_SCORE, "tz": TIMEZONE, "today": today,
+            "min_score": ARCHIVE_MIN_SCORE, "tz": settings.timezone, "today": today,
             "min_days": ARCHIVE_MIN_DAYS, "max_days": ARCHIVE_MAX_DAYS, "limit": limit,
         })
         return [_jsonable(row) for row in cur.fetchall()]
 
 
 def set_reminder(conn: psycopg.Connection, save_id: UUID, days: int, today: date | None = None) -> dict[str, Any]:
-    """Sets a reminder in `days` days (counting from today's date in Warsaw).
+    """Sets a reminder in `days` days (counting from today's date in TIMEZONE).
     days = 0 clears the reminder."""
     if not 0 <= days <= MAX_REMINDER_DAYS:
         raise ValueError(f"days must be between 0 and {MAX_REMINDER_DAYS}")
     if today is None:
-        today = warsaw_today(conn)
+        today = local_today(conn)
     remind_at = None if days == 0 else today + timedelta(days=days)
     row = conn.execute(
         "UPDATE saves SET remind_at = %s WHERE id = %s RETURNING remind_at", (remind_at, save_id)
@@ -103,7 +102,7 @@ def due_reminders(conn: psycopg.Connection, limit: int = 20, today: date | None 
     They stay on the list until the owner changes the status (set_status clears a reminder
     whose date has passed) or sets a new date."""
     if today is None:
-        today = warsaw_today(conn)
+        today = local_today(conn)
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             f"""SELECT {LIST_COLUMNS}, s.remind_at FROM saves s

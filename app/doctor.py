@@ -91,6 +91,7 @@ def check_settings(s: Settings) -> list[Result]:
 
     results.extend(check_model_settings(s))
     results.append(Result(OK, "CONTENT_LANGUAGE", language.language_name(s.content_language)))
+    results.append(Result(OK, "TIMEZONE", s.timezone))
     return results
 
 
@@ -177,6 +178,44 @@ def check_mcp(app: Any, mcp_secret: str) -> Result:
     return Result(FAIL, "MCP server", "MCP_SECRET is set but the server is not mounted")
 
 
+# --- curator ------------------------------------------------------------------------------------
+
+
+def check_curator(s: Settings, connect: Callable[[], AbstractContextManager[Any]]) -> Result:
+    """The nightly curator: off, or the last run and its error. Nights with nothing new leave no row,
+    so an old last run is not a problem in itself; an error or a run that never finished is."""
+    if not s.curator_enabled:
+        return Result(OK, "curator", "nightly run off (CURATOR_ENABLED=false); run by hand with python -m app.curator")
+    when = f"every night at {s.curator_time} {s.timezone}"
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                """SELECT started_at, finished_at, llm_calls, error,
+                          extract(epoch FROM now() - started_at)::bigint
+                   FROM curator_runs ORDER BY started_at DESC LIMIT 1"""
+            ).fetchone()
+    except Exception as error:
+        return Result(FAIL, "curator", f"{when}; cannot read curator_runs: {type(error).__name__}: {error}")
+    if row is None:
+        return Result(OK, "curator", f"{when}; no run yet (the first comes once there is something to group)")
+    _started, finished, calls, error, age_seconds = row
+    ago = _ago(age_seconds)
+    if finished is None and age_seconds > 6 * 3600:
+        return Result(WARN, "curator", f"{when}; last run started {ago} ago and never finished (killed?)")
+    if error:
+        first_line = str(error).splitlines()[0]
+        return Result(WARN, "curator", f"{when}; last run {ago} ago, {calls} model calls, error: {first_line}")
+    return Result(OK, "curator", f"{when}; last run {ago} ago, {calls} model calls, no errors")
+
+
+def _ago(seconds: int) -> str:
+    if seconds < 3600:
+        return f"{max(seconds, 0) // 60} min"
+    if seconds < 2 * 86400:
+        return f"{seconds // 3600} h"
+    return f"{seconds // 86400} days"
+
+
 # --- running -------------------------------------------------------------------------------------
 
 
@@ -187,6 +226,7 @@ def run_all(no_llm: bool = False) -> list[Result]:
 
     results = check_settings(settings)
     results.extend(check_database(db.connect))
+    results.append(check_curator(settings, db.connect))
     results.append(check_embeddings(embeddings.embed_query))
     if no_llm:
         results.append(Result(WARN, "model call", "skipped (--no-llm)"))
