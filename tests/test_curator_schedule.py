@@ -191,6 +191,15 @@ def test_has_work_sees_topics_with_new_saves_and_repeated_misses(db_conn: psycop
     assert curator.has_work(db_conn, min_saves=3)
 
 
+def test_a_locked_topic_with_new_saves_is_handled_in_one_run(db_conn: psycopg.Connection) -> None:
+    garden_and_sql(db_conn)
+    run(FakeModel(group=by_prefix(Garden="Balcony garden", SQL="Analytical SQL")))
+    db_conn.execute("UPDATE topics SET locked = true WHERE lower(name) = 'balcony garden'")
+    insert_save(db_conn, "Garden compost")
+    run(FakeModel(group=by_prefix(Garden="Balcony garden")))
+    assert not curator.has_work(db_conn, min_saves=3)  # the next night is idle, not another run
+
+
 # --- The thread ------------------------------------------------------------------------------------
 
 

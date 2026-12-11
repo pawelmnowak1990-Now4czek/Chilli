@@ -274,7 +274,8 @@ def test_timezone_defaults_to_this_servers_zone_and_the_curator_can_be_turned_on
     assert result.returncode == 0, result.stderr
     loaded = Settings(_env_file=tmp_path / ".env")  # type: ignore[call-arg]
     assert loaded.curator_enabled is True
-    link = os.path.realpath("/etc/localtime")
+    # Same as the script: one level of the /etc/localtime link, not the fully resolved path.
+    link = os.readlink("/etc/localtime") if os.path.islink("/etc/localtime") else ""
     expected = link.split("/zoneinfo/", 1)[1] if "/zoneinfo/" in link else "UTC"
     assert loaded.timezone == expected
 
