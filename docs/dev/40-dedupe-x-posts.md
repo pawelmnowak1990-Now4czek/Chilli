@@ -80,10 +80,10 @@ Existing saves are not refetched automatically. A chosen post can be processed a
 
 ## Version
 
-0.3.0: `app/__init__.py` `__version__` (shown in `/docs` and in the fetch User-Agent), README status,
-browser extension manifests (already 0.3.0), and `MARKETING_VERSION` of the Safari/iOS app (was 1.0,
-separate commit). Caution: if 1.0 has already been uploaded to App Store Connect, a build with 0.3.0
-will not be accepted as a newer version; then revert that commit before the next upload.
+0.3.0: `app/__init__.py` `__version__` (shown in `/docs` and in the fetch User-Agent), README status
+and browser extension manifests (already 0.3.0). The Safari/iOS app keeps `MARKETING_VERSION` 1.0:
+a bump to 0.3.0 was made and then reverted, because if 1.0 has already been uploaded to App Store
+Connect, a build with 0.3.0 would not be accepted as a newer version.
 
 ## Tests
 
