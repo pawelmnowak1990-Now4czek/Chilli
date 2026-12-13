@@ -6,8 +6,13 @@
   returned as much content or more, and the differences in Defuddle's favour were mostly menus
   and footers (docs/dev/13-tresc-stron.md).
 - Posts on X: X shows no content without logging in, so we use the public fxtwitter API
-  (full text, including long posts and X articles). When it fails, X's official oEmbed gives
-  the beginning of the post.
+  (full text, including long posts and X articles). When it fails, the vxtwitter API, and when that
+  fails too, X's official oEmbed gives the post text.
+  A post is often just a caption ("here is the prompt", "20 templates, fill the brackets") and the
+  real content is in an attached image, or the post is the next part of its author's own thread.
+  So we also return the addresses of the attached photos (processing reads their text with the vision
+  model, app/processing.py), add the earlier posts of the author's thread above the post, and add the
+  quoted post below it.
 - When nothing but a link is left after fetching (e.g. a post that only points to an X article),
   we raise FetchError: an error that can be retried is better than a save described as
   "content unavailable".
@@ -16,12 +21,13 @@
 
 import html
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 import httpx
 import trafilatura
 
-from app import safe_urls
+from app import __version__, safe_urls
 from app.config import settings
 
 # The most we read from a single page. An article is usually a few hundred KB of HTML.
@@ -29,8 +35,10 @@ MAX_BYTES = 5 * 1024 * 1024
 TIMEOUT_SECONDS = 20
 # The most redirects followed for one fetch (httpx's own default is 20).
 MAX_REDIRECTS = 10
-# Version shown in the User-Agent header.
-VERSION = "0.2"
+# Version shown in the User-Agent header (app/__init__.py).
+VERSION = __version__
+# The most earlier posts of the author's own thread added above a post.
+MAX_THREAD_PARENTS = 3
 
 
 def user_agent(public_url: str) -> str:
@@ -44,9 +52,13 @@ def user_agent(public_url: str) -> str:
 # Computed once at import; app/feeds.py uses it as well.
 USER_AGENT = user_agent(settings.public_url)
 
-# A post address: x.com or twitter.com, then /user/status/number.
-X_HOST = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/")
-X_STATUS = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(\w+)/status/(\d+)")
+# A post address: x.com, twitter.com or a mirror people share instead (fxtwitter.com, vxtwitter.com,
+# fixupx.com, fixvx.com), then /user/status/number, /i/status/number or /i/web/status/number.
+X_HOST = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com/")
+X_STATUS = re.compile(
+    r"^https?://(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com/"
+    r"(i/web|\w+)/status(?:es)?/(\d+)"
+)
 # The backslash trafilatura puts in Markdown before _, *, [, ] and # (ROW\_NUMBER). We remove it
 # so names from code and SQL can be found by search and read normally. The character class is
 # deliberately narrow, and code fragments (`...` and ```...```) are left alone: there a backslash
@@ -67,6 +79,9 @@ class FetchedPage:
     # True when instead of the article we only have more loosely extracted text or the meta
     # description. A screenshot with such a URL then keeps its own text (usually more complete).
     partial: bool = False
+    # Photos attached to an X post (and its thread and quoted post). Processing reads their text with
+    # the vision model and adds it to `text`. field(default_factory=list): every page gets its own list.
+    image_urls: list[str] = field(default_factory=list)
 
 
 class FetchError(Exception):
@@ -83,15 +98,35 @@ def fetch(url: str, client: httpx.Client | None = None) -> FetchedPage:
     try:
         match = X_STATUS.match(url)
         if match:
-            page = _fetch_x_post(client, url, user=match.group(1), status_id=match.group(2))
+            # fxtwitter knows /i/status/<id> but not /i/web/status/<id> (checked live, 12.2026).
+            user = "i" if match.group(1) == "i/web" else match.group(1)
+            page = _fetch_x_post(client, user=user, status_id=match.group(2))
         else:
             page = _fetch_article(client, url)
     finally:
         if own_client:
             client.close()
-    if is_only_links(page.text):
+    # A post with only a photo has no text yet: its content comes from the photo in processing,
+    # which raises the same error when the photo has no text either.
+    if is_only_links(page.text) and not page.image_urls:
         raise FetchError(f"fetched only a link, no content: {url}")
     return page
+
+
+def download_image(url: str, client: httpx.Client | None = None) -> bytes:
+    """Downloads one image (a photo attached to an X post). The same address checks and size limit
+    as a page. `client` can be replaced in tests."""
+    own_client = client is None
+    if client is None:
+        client = httpx.Client(timeout=TIMEOUT_SECONDS, headers={"User-Agent": USER_AGENT})
+    try:
+        response = _get(client, url)
+    finally:
+        if own_client:
+            client.close()
+    if not response.headers.get("content-type", "").startswith("image/"):
+        raise FetchError(f"not an image: {url}")
+    return response.content
 
 
 def is_only_links(text: str | None) -> bool:
@@ -164,20 +199,99 @@ def _fetch_article(client: httpx.Client, url: str) -> FetchedPage:
     )
 
 
-def _fetch_x_post(client: httpx.Client, url: str, user: str, status_id: str) -> FetchedPage:
+def _fetch_x_post(client: httpx.Client, user: str, status_id: str) -> FetchedPage:
+    """The post through fxtwitter, then vxtwitter, then X's oEmbed: the first that answers wins."""
     try:
-        data = _get(client, f"https://api.fxtwitter.com/{user}/status/{status_id}").json()
-        tweet = data["tweet"]
-        author = tweet["author"]
-        post = FetchedPage(text=tweet["text"], author=f'{author["name"]} (@{author["screen_name"]})')
-        article = _x_article(tweet.get("article"))
+        return _from_fxtwitter(client, user, status_id)
     except (FetchError, ValueError, KeyError, TypeError, AttributeError):
-        post = None  # the external service failed, below we try the official route
-    if post is not None and article is not None:
-        return _with_x_article(post, article)
-    if post is not None:
-        return _with_linked_article(client, post, _external_links(tweet))
+        pass  # the external service failed, below we try the next one
+    try:
+        return _from_vxtwitter(client, status_id)
+    except (FetchError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    # oEmbed accepts only X's own address form, not a mirror (fxtwitter.com/... answers 404).
+    return _from_oembed(client, f"https://twitter.com/{user}/status/{status_id}")
 
+
+def _fx_tweet(client: httpx.Client, user: str, status_id: str) -> dict:
+    """The post as fxtwitter returns it (the "tweet" object)."""
+    return _get(client, f"https://api.fxtwitter.com/{user}/status/{status_id}").json()["tweet"]
+
+
+def _from_fxtwitter(client: httpx.Client, user: str, status_id: str) -> FetchedPage:
+    tweet = _fx_tweet(client, user, status_id)
+    author = tweet["author"]
+    author_label = f'{author["name"]} (@{author["screen_name"]})'
+    article = _x_article(tweet.get("article"))
+    if article is not None:
+        return _with_x_article(FetchedPage(text=tweet["text"], author=author_label), article)
+
+    parents = _thread_parents(client, tweet)
+    parts = [p["text"] for p in parents if p.get("text")] + [tweet["text"]]
+    # The saved post's own photos first: processing reads only the first X_POST_IMAGES.
+    image_urls = _fx_photos(tweet)
+    quote = tweet.get("quote")
+    if isinstance(quote, dict) and quote.get("text"):
+        quoted_by = (quote.get("author") or {}).get("screen_name", "?")
+        parts.append(f"--- Quoted post by @{quoted_by} ---\n{quote['text']}")
+        image_urls += _fx_photos(quote)
+    image_urls += [u for p in parents for u in _fx_photos(p)]
+    post = FetchedPage(text="\n\n".join(parts), author=author_label, image_urls=image_urls)
+    return _with_linked_article(client, post, _external_links(tweet))
+
+
+def _thread_parents(client: httpx.Client, tweet: dict) -> list[dict]:
+    """Earlier posts of the author's own thread, oldest first (at most MAX_THREAD_PARENTS).
+    A reply to someone else is not followed: that is another person's post, not this one's content.
+    A parent that fails to load ends the walk; what was loaded so far stays."""
+    parents: list[dict] = []
+    author = (tweet.get("author") or {}).get("screen_name", "").lower()
+    current = tweet
+    while len(parents) < MAX_THREAD_PARENTS:
+        parent_id = current.get("replying_to_status")
+        if not parent_id or (current.get("replying_to") or "").lower() != author:
+            break
+        try:
+            current = _fx_tweet(client, author, str(parent_id))
+        except (FetchError, ValueError, KeyError, TypeError):
+            break
+        parents.insert(0, current)
+    return parents
+
+
+def _fx_photos(tweet: dict) -> list[str]:
+    """Addresses of the photos attached to a post in the fxtwitter response."""
+    photos = ((tweet.get("media") or {}).get("photos")) or []
+    return [_photo_size(p["url"]) for p in photos if isinstance(p, dict) and p.get("url")]
+
+
+def _photo_size(url: str) -> str:
+    """X serves photos in sizes chosen by ?name=. "orig" can be several MB; "large" (up to 2048 px)
+    is enough to read text and more than the vision model gets anyway (IMAGE_MAX_SIDE)."""
+    parts = urlsplit(url)
+    if parts.hostname != "pbs.twimg.com":
+        return url
+    return f"{parts.scheme}://{parts.netloc}{parts.path}?name=large"
+
+
+def _from_vxtwitter(client: httpx.Client, status_id: str) -> FetchedPage:
+    """The second public API with the same data (different field names)."""
+    data = _get(client, f"https://api.vxtwitter.com/Twitter/status/{status_id}").json()
+    parts = [data["text"]]
+    images = [m["url"] for m in data.get("media_extended") or [] if m.get("type") == "image"]
+    quote = data.get("qrt")
+    if isinstance(quote, dict) and quote.get("text"):
+        parts.append(f"--- Quoted post by @{quote.get('user_screen_name', '?')} ---\n{quote['text']}")
+        images += [m["url"] for m in quote.get("media_extended") or [] if m.get("type") == "image"]
+    return FetchedPage(
+        text="\n\n".join(parts),
+        author=f'{data["user_name"]} (@{data["user_screen_name"]})',
+        image_urls=[_photo_size(u) for u in images],
+    )
+
+
+def _from_oembed(client: httpx.Client, url: str) -> FetchedPage:
+    """X's official oEmbed: only the post text, no photos. The last resort."""
     # httpx.URL with params encodes the post address in the query string itself (?, & etc.).
     oembed_url = httpx.URL("https://publish.twitter.com/oembed", params={"omit_script": 1, "url": url})
     data = _get(client, str(oembed_url)).json()
@@ -210,6 +324,7 @@ def _with_linked_article(client: httpx.Client, post: FetchedPage, links: list[st
         text=f"{post.text}\n\n--- Content of the linked page ({links[0]}) ---\n{article.text}",
         title=article.title,
         author=post.author,
+        image_urls=post.image_urls,
     )
 
 
