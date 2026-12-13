@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 
@@ -189,10 +189,12 @@ def _import(bookmarks: list[Bookmark], process: Processor) -> list[UUID]:
             if existing is not None:
                 x_account.mark_seen(conn, bookmark.tweet_id, existing)
                 continue
-            save_id = uuid4()
-            saves.insert_capture(conn, save_id, source_type="link", url=bookmark.url)
+            # The same post may already be saved from the phone or the extension: insert_link then
+            # returns that save instead of a new one.
+            save_id, needs_processing = saves.insert_link(conn, bookmark.url)
             x_account.mark_seen(conn, bookmark.tweet_id, save_id)
-        imported.append(save_id)
+        if needs_processing:
+            imported.append(save_id)
     # Processing (fetch, model, embedding) opens its own connections, so it runs after the commits above.
     for save_id in imported:
         process(save_id)

@@ -18,6 +18,13 @@ to miss a duplicate than to hide a screenshot under an unrelated link.
 
 We compare vectors recomputed from the title and summary, not the `embedding` column:
 that one also contains the full text, which for a link is much longer than the part visible on the screenshot.
+
+Screenshot + screenshot (0.3.0): the Action Button pressed a few times in a row gives several screenshots
+of the same post seconds apart (three of one X post within 6 s on 11.12.2026). A screenshot with the same
+full page URL as an earlier one, taken at most SCREENSHOT_WINDOW_MINUTES later, is hidden under it.
+The window is short on purpose: screenshots of one page an hour apart may show different parts of it.
+
+A link saved twice never gets this far: app/saves.py insert_link returns the existing save.
 """
 
 import argparse
@@ -36,6 +43,7 @@ log = logging.getLogger(__name__)
 
 WINDOW_MINUTES = 60
 SIMILARITY = 0.90
+SCREENSHOT_WINDOW_MINUTES = 10
 
 Embedder = Callable[[str], list[float]]
 
@@ -150,13 +158,46 @@ def find_duplicates(conn: psycopg.Connection, save_id: UUID, embed: Embedder) ->
 
 
 def mark_duplicate(conn: psycopg.Connection, screenshot_id: UUID, link_id: UUID) -> bool:
-    """Hides a screenshot under a link. `duplicate_of IS NULL` in the condition: when two processing
-    threads hit the same pair at once, the second one overwrites nothing."""
+    """Hides a screenshot under a link (or under an earlier screenshot). `duplicate_of IS NULL` in the
+    condition: when two processing threads hit the same pair at once, the second one overwrites nothing.
+
+    Screenshots already hidden under this screenshot move to the new target too, so a hidden save
+    always points straight at a visible one (search counts a hit through one duplicate_of step)."""
     result = conn.execute(
         "UPDATE saves SET duplicate_of = %s WHERE id = %s AND duplicate_of IS NULL",
         (link_id, screenshot_id),
     )
-    return result.rowcount == 1
+    if result.rowcount != 1:
+        return False
+    conn.execute("UPDATE saves SET duplicate_of = %s WHERE duplicate_of = %s", (link_id, screenshot_id))
+    return True
+
+
+def earlier_screenshot(conn: psycopg.Connection, save_id: UUID) -> UUID | None:
+    """For a screenshot: the visible save it repeats, i.e. an earlier screenshot of the same page
+    (same full URL) taken at most SCREENSHOT_WINDOW_MINUTES before it. When that earlier screenshot is
+    itself hidden under a link, the link is returned. None when there is no such screenshot."""
+    row = conn.execute(
+        "SELECT url, created_at FROM saves WHERE id = %s AND source_type = 'screenshot' AND duplicate_of IS NULL",
+        (save_id,),
+    ).fetchone()
+    if row is None or normalize_url(row[0]) is None:
+        return None
+    url, created_at = row
+    candidates = conn.execute(
+        """SELECT id, url, coalesce(duplicate_of, id) FROM saves
+           WHERE source_type = 'screenshot' AND id <> %s AND url IS NOT NULL
+             AND created_at BETWEEN %s AND %s
+             -- the same moment: the smaller id counts as earlier, so two screenshots never hide each other
+             AND (created_at < %s OR (created_at = %s AND id < %s))
+           ORDER BY created_at""",
+        (save_id, created_at - timedelta(minutes=SCREENSHOT_WINDOW_MINUTES), created_at,
+         created_at, created_at, save_id),
+    ).fetchall()
+    for _, other_url, target in candidates:
+        if normalize_url(other_url) == normalize_url(url) and target != save_id:
+            return target
+    return None
 
 
 def link_duplicates(conn: psycopg.Connection, save_id: UUID, embed: Embedder) -> int:
@@ -166,6 +207,12 @@ def link_duplicates(conn: psycopg.Connection, save_id: UUID, embed: Embedder) ->
         if mark_duplicate(conn, screenshot_id, link_id):
             log.info("screenshot %s is a duplicate of link %s (similarity %.3f)", screenshot_id, link_id, score)
             merged += 1
+    if merged:
+        return merged
+    earlier = earlier_screenshot(conn, save_id)
+    if earlier is not None and mark_duplicate(conn, save_id, earlier):
+        log.info("screenshot %s repeats the earlier save %s (same page)", save_id, earlier)
+        merged += 1
     return merged
 
 
