@@ -2,7 +2,8 @@
 
 - Screenshot: smaller copy -> description from Claude -> (when the phone sent a page address: full page text)
   -> embedding -> database.
-- Link: fetch the page or X post content -> description from Claude -> embedding -> database.
+- Link: fetch the page or X post content (for an X post also the text read from its photos) -> description
+  from Claude -> embedding -> database.
 - Selected text (browser extension): description from Claude -> embedding -> database, without fetching the page.
 - At the end of each: usefulness rating for the owner's projects (app/relevance.py), and a check whether
   the save answers an open knowledge gap (app/gaps.py).
@@ -11,6 +12,7 @@ Runs after the /capture response (the phone does not wait) and at service start 
 """
 
 import logging
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -26,6 +28,7 @@ log = logging.getLogger(__name__)
 Analyzer = Callable[[bytes, str], vision.SaveAnalysis]
 PageAnalyzer = Callable[[str, str, str | None, str | None], link_analysis.LinkAnalysis]
 Fetcher = Callable[[str], fetch.FetchedPage]
+ImageDownloader = Callable[[str], bytes]
 Embedder = Callable[[str], list[float]]
 Rater = Callable[[str, str, list[str], str, list[relevance.Project]], list[relevance.Rating]]
 
@@ -40,6 +43,7 @@ def process_save(
     fetch_page: Fetcher = fetch.fetch,
     embed: Embedder = embeddings.embed_passage,
     rate: Rater = relevance.rate_save,
+    download_image: ImageDownloader = fetch.download_image,
 ) -> None:
     """Processes one save. Never raises: the error goes to the `error` column,
     and the input (original screenshot, link) is kept so we can try again."""
@@ -51,7 +55,7 @@ def process_save(
         if row["source_type"] == "screenshot":
             _process_screenshot(row, analyze, fetch_page, embed)
         elif row["source_type"] == "link":
-            _process_link(row, analyze_page, fetch_page, embed)
+            _process_link(row, analyze_page, fetch_page, embed, analyze, download_image)
         elif row["source_type"] == "text":
             _process_text(row, analyze_page, embed)
         else:
@@ -137,10 +141,15 @@ def _process_screenshot(row: dict[str, Any], analyze: Analyzer, fetch_page: Fetc
     if row["url"] and _has_path(row["url"]):
         try:
             page = fetch_page(row["url"])
+            # An X post whose text is only a link (its content is a photo) comes back without an error,
+            # for the link path to read the photo. Here the screenshot already holds that content.
+            if fetch.is_only_links(page.text):
+                raise fetch.FetchError(f"fetched only a link, no content: {row['url']}")
             # We always keep a copy of the page (page_text), even a snippet: the link may stop working.
             page_text = page.text[:MAX_STORED_CHARS]
             # partial = the page gave only a snippet or a meta description: the text from the screenshot is fuller.
-            if not page.partial:
+            # A post with photos: the screenshot shows the photo too, the fetched text does not.
+            if not page.partial and not page.image_urls:
                 analysis = analysis.model_copy(update={"content_text": page.text[:MAX_STORED_CHARS]})
         except fetch.FetchError as error:
             log.warning("could not fetch page for screenshot %s: %s", save_id, error)
@@ -157,9 +166,21 @@ def _has_path(url: str) -> bool:
     return urlsplit(url).path not in ("", "/")
 
 
-def _process_link(row: dict[str, Any], analyze_page: PageAnalyzer, fetch_page: Fetcher, embed: Embedder) -> None:
+def _process_link(
+    row: dict[str, Any],
+    analyze_page: PageAnalyzer,
+    fetch_page: Fetcher,
+    embed: Embedder,
+    analyze: Analyzer,
+    download_image: ImageDownloader,
+) -> None:
     url = row["url"]
     page = fetch_page(url)  # FetchError goes to the error column
+    text = page.text + _images_text(page.image_urls, analyze, download_image)
+    if fetch.is_only_links(text):
+        # A post with only a photo whose text could not be read: nothing to describe.
+        raise fetch.FetchError(f"fetched only a link, no content: {url}")
+    page = fetch.FetchedPage(text=text, title=page.title, author=page.author, partial=page.partial)
     described = analyze_page(url, page.text, page.title, page.author)
 
     # We build the same shape as for a screenshot; url stays the one from the phone (coalesce in mark_processed).
@@ -175,6 +196,28 @@ def _process_link(row: dict[str, Any], analyze_page: PageAnalyzer, fetch_page: F
     vector = embed(f"{analysis.title}\n{analysis.summary}\n{analysis.content_text}")
     with db.connect() as conn:
         saves.mark_processed(conn, row["id"], analysis, vector, page_text=analysis.content_text)
+
+
+def _images_text(image_urls: list[str], analyze: Analyzer, download_image: ImageDownloader) -> str:
+    """Text read by the vision model from the photos attached to an X post, as "[Image N]" blocks.
+
+    An X post is often only a caption and its content (a prompt, a list, a chart) is in the photo.
+    At most X_POST_IMAGES photos (each one is a model call). A photo that fails to download or read
+    is skipped: the post text alone is still worth saving."""
+    blocks: list[str] = []
+    for number, image_url in enumerate(image_urls[: settings.x_post_images], start=1):
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                original = Path(folder) / "image"
+                original.write_bytes(download_image(image_url))
+                small = images.shrink_to_webp(original, Path(folder) / "image.webp")
+                analysis = analyze(small.read_bytes(), "image/webp")
+        except Exception as error:  # noqa: BLE001 - one bad photo must not lose the whole post
+            log.warning("could not read image %s: %s", image_url, error)
+            continue
+        if analysis.content_text.strip():
+            blocks.append(f"[Image {number}]\n{analysis.content_text.strip()}")
+    return "".join(f"\n\n{block}" for block in blocks)
 
 
 def _process_text(row: dict[str, Any], analyze_page: PageAnalyzer, embed: Embedder) -> None:

@@ -61,6 +61,9 @@ def fetch_screenshot_pages(conn: psycopg.Connection, fetch_page: Fetcher = fetch
     for save_id, url in screenshots_to_fetch(conn):
         try:
             page = fetch_page(url)
+            # A post that is only a link plus a photo: the screenshot text is better than the link.
+            if fetch.is_only_links(page.text):
+                raise fetch.FetchError(f"fetched only a link, no content: {url}")
         except fetch.FetchError as error:
             print(f"{save_id}  not fetched: {error}")
             failed += 1

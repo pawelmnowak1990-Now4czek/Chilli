@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import capture, curator_schedule, db, feeds, language, mcp_server, processing, related, x_bookmarks, x_routes
+from app import __version__, capture, curator_schedule, db, feeds, language, mcp_server, processing, related, x_bookmarks, x_routes
 from app.config import settings
 
 # Messages from background processing (INFO and above) go to `docker compose logs api`.
@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 # The app object. Uvicorn (the server) looks for it under the name `app.main:app`.
-app = FastAPI(title="Chilli", lifespan=lifespan)
+app = FastAPI(title="Chilli", version=__version__, lifespan=lifespan)
 
 # A router is a group of addresses defined in another file; here it is attached to the app.
 app.include_router(capture.router)

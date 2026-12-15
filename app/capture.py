@@ -7,6 +7,8 @@ Three request shapes under one address (phone shortcuts: shortcuts/README.md, Ch
 
 Nothing is analysed here. The row goes to the database with processed_at = NULL, the response
 is sent immediately, and the save is processed in the background by app/processing.py (steps 4 and 5).
+A link that is already saved (same address after normalising, app/link_key.py) gets the existing
+save's id back and no new row.
 """
 
 import json
@@ -87,10 +89,12 @@ async def capture(request: Request, background: BackgroundTasks) -> CaptureAccep
         body = await request.body()
         # A `text` field = selection from the browser; without it this is a link (Shortcut, extension button).
         if _has_text_field(body):
-            accepted = _capture_text(body)
+            accepted, needs_processing = _capture_text(body), True
         else:
-            accepted = _capture_link(body)
-        background.add_task(processing.process_save, accepted.id)
+            accepted, needs_processing = _capture_link(body)
+        # A link that is already in Chilli answers with the existing save's id and is not processed again.
+        if needs_processing:
+            background.add_task(processing.process_save, accepted.id)
         return accepted
     raise HTTPException(
         status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "send a form with an image field or JSON with a url field"
@@ -120,17 +124,18 @@ def _capture_text(body: bytes) -> CaptureAccepted:
     return CaptureAccepted(id=save_id)
 
 
-def _capture_link(body: bytes) -> CaptureAccepted:
+def _capture_link(body: bytes) -> tuple[CaptureAccepted, bool]:
+    """Saves the link, or finds the save that already holds it (app/saves.py insert_link).
+    Returns the response and whether the save still needs processing."""
     try:
         link = CaptureLink.model_validate_json(body)
     except ValidationError as error:
         # The same 422 error format that FastAPI returns for ordinary models.
         raise RequestValidationError(error.errors()) from error
 
-    save_id = uuid4()
     with db.connect() as conn:
-        saves.insert_capture(conn, save_id, source_type="link", url=str(link.url))
-    return CaptureAccepted(id=save_id)
+        save_id, needs_processing = saves.insert_link(conn, str(link.url))
+    return CaptureAccepted(id=save_id), needs_processing
 
 
 async def _capture_image(request: Request) -> CaptureAccepted:

@@ -1,11 +1,12 @@
 """Queries on the `saves` table. All SQL about saves is kept in this one file."""
 
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from psycopg.rows import dict_row
 
+from app.link_key import link_key
 from app.vision import SaveAnalysis
 
 
@@ -24,14 +25,74 @@ def insert_capture(
 
     `%s` are parameter placeholders: psycopg inserts the values safely, without gluing SQL text together,
     so no address or file name can change the query (protection against SQL injection).
+
+    Links also get `url_key` (app/link_key.py), the key insert_link looks them up by.
     """
+    key = link_key(url) if source_type == "link" else None
     conn.execute(
         """
-        INSERT INTO saves (id, source_type, image_path, url, content_text, title)
-        VALUES (%s, %s, %s, %s, %s, %s)
+        INSERT INTO saves (id, source_type, image_path, url, content_text, title, url_key)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         """,
-        (save_id, source_type, image_path, url, content_text, title),
+        (save_id, source_type, image_path, url, content_text, title, key),
     )
+
+
+def insert_link(conn: psycopg.Connection, url: str) -> tuple[UUID, bool]:
+    """Saves a link, or returns the save that already holds the same link (same url_key).
+
+    Returns (save id, whether it needs processing):
+    - new link: (new id, True);
+    - already saved and processed, or still waiting to be processed: (that id, False), nothing changes;
+    - already saved but its processing failed: the error is cleared and (that id, True), so saving
+      the link again is how the owner retries it.
+
+    Two saves of the same link at the same moment (a double tap, the phone and the extension at once)
+    would both miss each other in the lookup and both insert. pg_advisory_xact_lock makes the second
+    one wait until the first transaction commits; then it finds the first row. The lock is on a number,
+    so the key is hashed (hashtextextended); the lock is released at the end of the transaction.
+    """
+    key = link_key(url)
+    with conn.transaction():
+        if key is not None:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"link:{key}",))
+            existing = _find_link(conn, key)
+            if existing is not None:
+                save_id, error = existing
+                if error is None:
+                    return save_id, False
+                conn.execute("UPDATE saves SET error = NULL WHERE id = %s", (save_id,))
+                return save_id, True
+        save_id = uuid4()
+        insert_capture(conn, save_id, source_type="link", url=url)
+    return save_id, True
+
+
+def _find_link(conn: psycopg.Connection, key: str) -> tuple[UUID, str | None] | None:
+    """The oldest visible link save with this key: (id, error), or None.
+
+    Links saved before 0.3.0 have no url_key until `python -m app.merge_duplicates --apply` runs.
+    They are compared here by computing the key in Python (a few thousand short rows at most),
+    and a match gets its url_key stored, so the next lookup finds it by the index.
+    """
+    row = conn.execute(
+        """SELECT id, error FROM saves
+           WHERE source_type = 'link' AND url_key = %s AND duplicate_of IS NULL
+           ORDER BY created_at LIMIT 1""",
+        (key,),
+    ).fetchone()
+    if row is not None:
+        return row[0], row[1]
+    unkeyed = conn.execute(
+        """SELECT id, url, error FROM saves
+           WHERE source_type = 'link' AND url_key IS NULL AND url IS NOT NULL AND duplicate_of IS NULL
+           ORDER BY created_at"""
+    ).fetchall()
+    for save_id, url, error in unkeyed:
+        if link_key(url) == key:
+            conn.execute("UPDATE saves SET url_key = %s WHERE id = %s", (key, save_id))
+            return save_id, error
+    return None
 
 
 def get_save(conn: psycopg.Connection, save_id: UUID) -> dict[str, Any] | None:

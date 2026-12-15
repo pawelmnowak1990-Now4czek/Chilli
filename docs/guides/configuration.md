@@ -80,6 +80,7 @@ Setup and costs: [x-bookmarks.md](x-bookmarks.md).
 | `X_CLIENT_SECRET` | empty | **Secret.** OAuth 2.0 client secret of the same app. |
 | `X_BOOKMARKS_POLL_MINUTES` | `30` | How often new bookmarks are fetched; `0` turns polling off. |
 | `X_BOOKMARKS_BACKFILL` | `false` | First sync: `true` imports the bookmarks you already have (up to about 800, each a paid read); `false` starts from now. |
+| `X_POST_IMAGES` | `4` | How many photos of a saved X post (its own, its thread's and the quoted post's) are read with the vision model and added to the save; each is one model call. `0` = only the post text. |
 
 ## Database
 
