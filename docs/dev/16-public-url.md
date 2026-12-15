@@ -50,7 +50,7 @@ CHILLI_DOMAIN=chilli.example.com envsubst '${CHILLI_DOMAIN}' < deploy/nginx/chil
 
 ## Reloading the extension
 
-1. `chrome://extensions` → Chilli → reload (the circular arrow). Version should show 0.3.1.
+1. `chrome://extensions` → Chilli → reload (the circular arrow). Version should show 0.4.0.
 2. The update removes the old fixed access to the server. Open the extension options
    (they open by themselves on the first save attempt), check the server address and token
    and click **Save** once. Chrome asks for access to that server: allow it.
