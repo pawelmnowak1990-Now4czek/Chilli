@@ -2,7 +2,9 @@
 
 Three request shapes under one address (phone shortcuts: shortcuts/README.md, Chrome extension: extension/):
 - multipart form with an `image` field (image file)  -> source_type = 'screenshot'
-- JSON `{"url": "https://..."}`                      -> source_type = 'link'
+- JSON `{"url": "https://...", "page_text": ..., "title": ...}` -> source_type = 'link'
+  (`page_text` and `title` are optional: the page as the browser sees it, used only when the server
+  cannot fetch the page itself, see app/processing.py `_process_link`)
 - JSON `{"text": "...", "url": ..., "title": ...}`   -> source_type = 'text' (selected fragment of a page)
 
 Nothing is analysed here. The row goes to the database with processed_at = NULL, the response
@@ -32,10 +34,38 @@ router = APIRouter()
 URL_IN_TEXT = re.compile(r"https?://\S+")
 
 
+# Longest page text the browser may send with a link (the same limit as a text selection and as the
+# copy stored by processing). Longer = 422, so the sender knows the text was not taken.
+MAX_PAGE_TEXT_CHARS = 200_000
+MAX_TITLE_CHARS = 500
+
+
 class CaptureLink(BaseModel):
-    """JSON body for a link. HttpUrl rejects everything that is not an http(s) address."""
+    """JSON body for a link. HttpUrl rejects everything that is not an http(s) address.
+
+    `page_text` and `title` are optional extras from the browser extension: the text and title of the
+    page as the browser shows it. Older senders (phone shortcuts, older extensions) send only `url`.
+    The field is not called `text` on purpose: a `text` field means a selection save (_has_text_field)."""
 
     url: HttpUrl
+    page_text: str | None = Field(default=None, max_length=MAX_PAGE_TEXT_CHARS)
+    title: str | None = None
+
+    @field_validator("page_text")
+    @classmethod
+    def blank_page_text_is_none(cls, value: str | None) -> str | None:
+        """Only whitespace is the same as no text: nothing to fall back to."""
+        if value is None or not value.strip():
+            return None
+        return value
+
+    @field_validator("title")
+    @classmethod
+    def short_title(cls, value: str | None) -> str | None:
+        """The title is only a hint, so an overlong one is cut instead of refusing the whole save."""
+        if value is None or not value.strip():
+            return None
+        return value.strip()[:MAX_TITLE_CHARS]
 
     @field_validator("url", mode="before")
     @classmethod
@@ -134,7 +164,9 @@ def _capture_link(body: bytes) -> tuple[CaptureAccepted, bool]:
         raise RequestValidationError(error.errors()) from error
 
     with db.connect() as conn:
-        save_id, needs_processing = saves.insert_link(conn, str(link.url))
+        save_id, needs_processing = saves.insert_link(
+            conn, str(link.url), page_text=link.page_text, title=link.title
+        )
     return CaptureAccepted(id=save_id), needs_processing
 
 

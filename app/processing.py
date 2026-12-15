@@ -3,7 +3,8 @@
 - Screenshot: smaller copy -> description from Claude -> (when the phone sent a page address: full page text)
   -> embedding -> database.
 - Link: fetch the page or X post content (for an X post also the text read from its photos) -> description
-  from Claude -> embedding -> database.
+  from Claude -> embedding -> database. When the fetch fails or gives only a snippet, the page text the
+  browser extension sent with the link (saves.page_text) is used instead, if there is any.
 - Selected text (browser extension): description from Claude -> embedding -> database, without fetching the page.
 - At the end of each: usefulness rating for the owner's projects (app/relevance.py), and a check whether
   the save answers an open knowledge gap (app/gaps.py).
@@ -175,13 +176,27 @@ def _process_link(
     download_image: ImageDownloader,
 ) -> None:
     url = row["url"]
-    page = fetch_page(url)  # FetchError goes to the error column
-    text = page.text + _images_text(page.image_urls, analyze, download_image)
-    if fetch.is_only_links(text):
-        # A post with only a photo whose text could not be read: nothing to describe.
-        raise fetch.FetchError(f"fetched only a link, no content: {url}")
-    page = fetch.FetchedPage(text=text, title=page.title, author=page.author, partial=page.partial)
-    described = analyze_page(url, page.text, page.title, page.author)
+    try:
+        page = fetch_page(url)
+        text = page.text + _images_text(page.image_urls, analyze, download_image)
+        if fetch.is_only_links(text):
+            # A post with only a photo whose text could not be read: nothing to describe.
+            raise fetch.FetchError(f"fetched only a link, no content: {url}")
+        page = fetch.FetchedPage(text=text, title=page.title, author=page.author, partial=page.partial)
+    except fetch.FetchError:
+        # No page from the server (HTTP 403, login, paywall, no article text): the browser's copy, if
+        # any, is the only content we have. Without it the FetchError goes to the error column as before.
+        page = _browser_page(row, None)
+        if page is None:
+            raise
+    if page.partial:
+        # Only a snippet or the meta description: the page as the browser saw it is fuller.
+        page = _browser_page(row, page) or page
+    # The browser's title helps the model only when the page itself gave none.
+    title = page.title or row["title"]
+    # Browser text is untrusted exactly like a fetched page: it takes the same path to the model
+    # (link_analysis.analyze_page, whose system prompt carries app/untrusted.py).
+    described = analyze_page(url, page.text, title, page.author)
 
     # We build the same shape as for a screenshot; url stays the one from the phone (coalesce in mark_processed).
     analysis = vision.SaveAnalysis(
@@ -196,6 +211,20 @@ def _process_link(
     vector = embed(f"{analysis.title}\n{analysis.summary}\n{analysis.content_text}")
     with db.connect() as conn:
         saves.mark_processed(conn, row["id"], analysis, vector, page_text=analysis.content_text)
+
+
+def _browser_page(row: dict[str, Any], fetched: fetch.FetchedPage | None) -> fetch.FetchedPage | None:
+    """The page text the browser extension sent with the link (saves.page_text), as a page, or None
+    when there is none or it holds only links. `fetched` is the partial page from the server, whose
+    title and author are kept: the browser sends only text and its own title (used by the caller)."""
+    text = row["page_text"]
+    if fetch.is_only_links(text):
+        return None
+    return fetch.FetchedPage(
+        text=text[:MAX_STORED_CHARS],
+        title=fetched.title if fetched else None,
+        author=fetched.author if fetched else None,
+    )
 
 
 def _images_text(image_urls: list[str], analyze: Analyzer, download_image: ImageDownloader) -> str:

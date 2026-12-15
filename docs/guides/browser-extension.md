@@ -53,6 +53,26 @@ saves fail with a connection error, check that the Chilli server is allowed ther
 The icon shows the result: a green ✓ (disappears after 3 seconds) or a red ! with the error in the
 tooltip. Without a server address, token or permission, a save opens the options page instead.
 
+## What a save sends (POST /capture)
+
+Every save is one request to `POST /capture` with `Authorization: Bearer <CAPTURE_TOKEN>`; the
+server answers at once with `202 {"id": "...", "status": "accepted"}`. The same request shapes work
+for your own scripts:
+
+| Save | Body |
+| --- | --- |
+| Screenshot | multipart form: `image` file, optional `url` field (the page address) |
+| Link | JSON `{"url": "https://..."}`, optional `page_text` and `title` |
+| Selection | JSON `{"text": "...", "url": "...", "title": "..."}` (`url` and `title` optional) |
+
+`page_text` and `title` on a link are the page's text and title as the browser shows them. The
+server still fetches the page itself first and uses `page_text` only when that fails (HTTP 403, a
+login or paywall, no article text found) or gives only a short description. Without `page_text` a
+link behaves as before: if the server cannot fetch it, the save shows the error. `title` helps the
+model only when the page gives no title of its own; the saved title is always the model's.
+`page_text` up to 200,000 characters (longer = `422`), `title` is cut to 500. Do not name the page
+text `text`: a `text` field makes the request a selection save. Older extensions send only `url`.
+
 ## "You already have something on this"
 
 When a page opens, the extension sends its address and title to your server (`POST /related`,
