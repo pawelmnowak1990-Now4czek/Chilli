@@ -16,7 +16,8 @@ put it in `.env`, run `docker compose up -d` and update the phone shortcuts, the
 | `MCP_SECRET` | empty | **Secret.** Token AI clients send to `/mcp` as `Authorization: Bearer <secret>`. Empty = no MCP server. |
 | `MCP_SECRET_IN_URL` | `true` | Whether the older address `/mcp/<secret>` also works. setup.sh sets `false`; keep it `false` unless a client cannot send headers. |
 | `CHILLI_PORT` | `8000` | Local port the api listens on (`127.0.0.1` only), used by docker compose and the nginx site. Change it only to run a second Chilli on the same server. Caddy does not use it. |
-| `ENV` | `dev` | Free label shown by `/health`; setup.sh writes `production`. |
+| `ENV` | `dev` | Label shown by `/health`; setup.sh writes `production`. `production` or `prod` also turns the API docs off (see `API_DOCS`). |
+| `API_DOCS` | empty | Whether `/docs`, `/redoc` and `/openapi.json` are served. They need no token and show the whole API and the Chilli version. Empty = automatic: off when `ENV` is `production` or `prod`, on otherwise. `true` or `false` forces it. |
 
 ## Language
 

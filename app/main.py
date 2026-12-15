@@ -73,8 +73,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             yield
 
 
+# The API documentation pages need no token, so a production server does not serve them (API_DOCS
+# in app/config.py). None tells FastAPI not to create that address at all, so it answers 404.
+docs_on = settings.api_docs_enabled()
+
 # The app object. Uvicorn (the server) looks for it under the name `app.main:app`.
-app = FastAPI(title="Chilli", version=__version__, lifespan=lifespan)
+app = FastAPI(
+    title="Chilli",
+    version=__version__,
+    lifespan=lifespan,
+    docs_url="/docs" if docs_on else None,
+    redoc_url="/redoc" if docs_on else None,
+    openapi_url="/openapi.json" if docs_on else None,
+)
 
 # A router is a group of addresses defined in another file; here it is attached to the app.
 app.include_router(capture.router)
