@@ -128,6 +128,15 @@ One line per check (settings, database, pgvector, schema, embedding model, one t
 `OK`, `WARN` or `FAIL`, and exit code 1 if anything failed. Secret values are never printed.
 `--no-llm` skips the model call. Quick health check from outside: `curl https://chilli.example.com/health`.
 
+The `model calls (7 days)` line shows how many times Chilli called the model on your key in the last
+7 days, per source: `save` (describing saves, including photos of X posts), `rating` (rating saves
+against your projects), `rss` (rating feed entries), `curator` (topic notes) and `doctor` (this check).
+Failed calls are counted too and shown in brackets. The same numbers by day, straight from the database:
+
+```bash
+echo "select day, source, calls, failed from llm_calls order by day desc, source limit 50" | docker compose exec -T db psql -U chilli -d chilli
+```
+
 ## Try it with demo data
 
 A fresh instance is empty. To see search, ratings per project, "from the archive" and reminders

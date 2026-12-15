@@ -51,6 +51,14 @@ TAG = re.compile(r"<[^>]+>")
 SPACES = re.compile(r"\s+")
 
 
+def rate_entry(
+    title: str, summary: str, tags: list[str], content: str, active: list[relevance.Project]
+) -> list[relevance.Rating]:
+    """Rates one feed entry like a save, but counts the model call as "rss" (app/llm_usage.py),
+    so the owner can see what the feeds cost apart from the saves."""
+    return relevance.rate_save(title, summary, tags, content, active, source="rss")
+
+
 class FeedError(Exception):
     """The feed cannot be fetched, or it is not an RSS/Atom feed."""
 
@@ -135,7 +143,7 @@ def add_feed(conn: psycopg.Connection, url: str, download: Downloader = download
     return _jsonable(feed)
 
 
-def rate_pending(conn: psycopg.Connection, feed_id: int | None = None, rate: Rater = relevance.rate_save) -> int:
+def rate_pending(conn: psycopg.Connection, feed_id: int | None = None, rate: Rater = rate_entry) -> int:
     """Rates entries waiting for a rating. Without active projects it does nothing (entries wait).
     Returns the number of rated entries."""
     active = projects.active_projects(conn)
@@ -169,7 +177,7 @@ def rate_pending(conn: psycopg.Connection, feed_id: int | None = None, rate: Rat
 
 
 def poll_feed(
-    conn: psycopg.Connection, feed_id: int, download: Downloader = download, rate: Rater = relevance.rate_save
+    conn: psycopg.Connection, feed_id: int, download: Downloader = download, rate: Rater = rate_entry
 ) -> int:
     """Fetches one feed, adds new entries and rates the waiting ones. An error is stored on the feed
     and re-raised. Returns the number of new entries."""
@@ -187,7 +195,7 @@ def poll_feed(
     return new
 
 
-def poll_all(conn: psycopg.Connection, download: Downloader = download, rate: Rater = relevance.rate_save) -> None:
+def poll_all(conn: psycopg.Connection, download: Downloader = download, rate: Rater = rate_entry) -> None:
     """All active feeds one by one. An error in one does not stop the others."""
     feed_ids = [r[0] for r in conn.execute("SELECT id FROM feeds WHERE active ORDER BY id").fetchall()]
     for feed_id in feed_ids:

@@ -2,6 +2,7 @@
 
 Prints one OK / WARN / FAIL line per check and exits with 1 when anything failed.
   --no-llm   skips the one real model call (it costs a fraction of a cent).
+             The model calls of the last 7 days per source are shown either way.
 
 Every check runs, even after an earlier one failed, so one run shows everything that is wrong.
 Secret values (tokens, keys, the database URL) are never printed: messages are passed through
@@ -20,7 +21,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
-from app import language
+from app import language, llm_usage
 from app.config import Settings, settings
 from app.llm import LLMProvider, TextPart, factory
 
@@ -208,6 +209,25 @@ def check_curator(s: Settings, connect: Callable[[], AbstractContextManager[Any]
     return Result(OK, "curator", f"{when}; last run {ago} ago, {calls} model calls, no errors")
 
 
+# --- model calls per source ----------------------------------------------------------------------
+
+
+def check_llm_usage(connect: Callable[[], AbstractContextManager[Any]]) -> Result:
+    """Model calls of the last 7 days per source (table llm_calls). Read-only, makes no model call,
+    so it also runs with --no-llm. Informational: it shows where the model key is spent."""
+    name = f"model calls ({llm_usage.SUMMARY_DAYS} days)"
+    try:
+        with connect() as conn:
+            rows = llm_usage.summary(conn)
+    except Exception as error:
+        return Result(WARN, name, f"cannot read llm_calls: {type(error).__name__}: {error}")
+    if not rows:
+        return Result(OK, name, "none counted yet")
+    parts = [f"{source} {calls}" + (f" ({failed} failed)" if failed else "") for source, calls, failed in rows]
+    total = sum(calls for _source, calls, _failed in rows)
+    return Result(OK, name, f"{total} in total: " + ", ".join(parts))
+
+
 def _ago(seconds: int) -> str:
     if seconds < 3600:
         return f"{max(seconds, 0) // 60} min"
@@ -227,11 +247,12 @@ def run_all(no_llm: bool = False) -> list[Result]:
     results = check_settings(settings)
     results.extend(check_database(db.connect))
     results.append(check_curator(settings, db.connect))
+    results.append(check_llm_usage(db.connect))
     results.append(check_embeddings(embeddings.embed_query))
     if no_llm:
         results.append(Result(WARN, "model call", "skipped (--no-llm)"))
     else:
-        results.append(check_llm(factory.get_provider, factory.text_model))
+        results.append(check_llm(lambda: factory.get_provider("doctor"), factory.text_model))
     results.append(check_mcp(fastapi_app, settings.mcp_secret))
     return results
 

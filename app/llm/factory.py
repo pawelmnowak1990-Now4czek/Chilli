@@ -7,6 +7,7 @@ Compatibility with older .env files: with no LLM_* variables, provider anthropic
 ANTHROPIC_API_KEY and VISION_MODEL, exactly as before this package existed.
 """
 
+from app import llm_usage
 from app.config import settings
 from app.llm.anthropic_provider import AnthropicProvider
 from app.llm.base import LLMError, LLMProvider
@@ -57,8 +58,16 @@ def vision_model() -> str:
     return resolve_vision_model(provider, settings.llm_vision_model, settings.llm_model, settings.vision_model)
 
 
-def get_provider() -> LLMProvider:
-    """A new provider for the current settings. Cheap: it only creates an API client."""
+def get_provider(source: llm_usage.Source = "save") -> LLMProvider:
+    """A new provider for the current settings. Cheap: it only creates an API client.
+
+    Every call through it is counted in the llm_calls table under `source` (app/llm_usage.py),
+    so the owner can see which part of Chilli spends the model key.
+    """
+    return llm_usage.CountingProvider(_real_provider(), source)
+
+
+def _real_provider() -> LLMProvider:
     provider = resolve_provider(settings.llm_provider)
     api_key = resolve_api_key(provider, settings.llm_api_key, settings.anthropic_api_key)
     if provider == "anthropic":

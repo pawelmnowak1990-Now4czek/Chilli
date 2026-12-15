@@ -403,7 +403,7 @@ def show_groups(provider: LLMProvider, model: str, min_saves: int) -> list[str]:
 def _provider_and_model() -> tuple[LLMProvider, str]:
     from app.llm import factory
 
-    return factory.get_provider(), settings.curator_model.strip() or factory.text_model()
+    return factory.get_provider("curator"), settings.curator_model.strip() or factory.text_model()
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -59,6 +59,8 @@ An old last run is fine: nights with nothing new leave no row.
 Each run makes at most `CURATOR_MAX_TOPICS` model calls: one grouping call for up to 120 saves, then
 one call per topic that got new saves. On Claude Sonnet that is cents per run; on a local model it is
 free. `CURATOR_MODEL` sets a cheaper model just for the curator.
+The calls are also counted under `curator` in the `model calls (7 days)` line of
+`python -m app.doctor`, next to the other sources ([install guide](install.md#check-the-installation)).
 
 ## Notes you edit
 
