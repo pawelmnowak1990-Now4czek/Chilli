@@ -6,6 +6,7 @@ from app.config import Settings, settings
 from app.llm import LLMError, factory
 from app.llm.anthropic_provider import AnthropicProvider
 from app.llm.openai_provider import OpenAIProvider
+from app.llm_usage import CountingProvider
 
 
 def test_old_env_means_anthropic_with_vision_model() -> None:
@@ -48,10 +49,17 @@ def test_provider_name_is_case_insensitive_and_checked() -> None:
 
 def test_get_provider_follows_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "llm_provider", "")
-    assert isinstance(factory.get_provider(), AnthropicProvider)
+    provider = factory.get_provider()
+    # Every provider comes wrapped in the call counter (app/llm_usage.py), "save" unless told otherwise.
+    assert isinstance(provider, CountingProvider)
+    assert isinstance(provider.inner, AnthropicProvider)
+    assert provider.source == "save"
     monkeypatch.setattr(settings, "llm_provider", "openai")
     monkeypatch.setattr(settings, "llm_base_url", "http://localhost:11434/v1")
-    assert isinstance(factory.get_provider(), OpenAIProvider)
+    provider = factory.get_provider("rss")
+    assert isinstance(provider, CountingProvider)
+    assert isinstance(provider.inner, OpenAIProvider)
+    assert provider.source == "rss"
 
 
 def test_env_example_loads_and_resolves() -> None:

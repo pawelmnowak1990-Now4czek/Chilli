@@ -309,3 +309,17 @@ CREATE TABLE IF NOT EXISTS curator_schedule (
 -- only by the one-time command `python -m app.merge_duplicates --apply` (docs/dev/40-dedupe-x-posts.md).
 ALTER TABLE saves ADD COLUMN IF NOT EXISTS url_key text;
 CREATE INDEX IF NOT EXISTS saves_url_key_idx ON saves (url_key) WHERE url_key IS NOT NULL;
+
+-- Model calls per day and per source (app/llm_usage.py). The model runs on the owner's key and much
+-- of the work is in the background (RSS ratings, curator), so this shows what costs what.
+-- day is the owner's day (TIMEZONE), source e.g. 'save', 'rating', 'rss', 'curator', 'doctor'.
+-- calls counts every call, failed ones included; failed counts the ones that raised an error.
+-- One row per (day, source), raised with INSERT ... ON CONFLICT DO UPDATE. Read with:
+--   SELECT source, sum(calls), sum(failed) FROM llm_calls WHERE day > current_date - 7 GROUP BY source;
+CREATE TABLE IF NOT EXISTS llm_calls (
+    day     date    NOT NULL,
+    source  text    NOT NULL,
+    calls   integer NOT NULL DEFAULT 0,
+    failed  integer NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, source)
+);

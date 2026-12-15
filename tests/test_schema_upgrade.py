@@ -60,3 +60,21 @@ def test_upgrade_dodaje_projekty_i_ocene(mvp_database: str) -> None:
         ).fetchall()}
         assert {"projects", "save_projects"} <= tables
         assert conn.execute("SELECT title, rated_at FROM saves").fetchall() == [("stary", None)]
+
+
+def test_upgrade_adds_llm_calls_and_counts(mvp_database: str) -> None:
+    """The model call counter (app/llm_usage.py) on an existing database: the table appears at start,
+    counts, and a later restart (apply_schema again) keeps the counted rows."""
+    from app import llm_usage
+
+    with psycopg.connect(mvp_database) as conn:
+        assert conn.execute("SELECT to_regclass('llm_calls')").fetchone() == (None,)
+
+    db.apply_schema()
+    llm_usage.record("rss", failed=False)
+    llm_usage.record("rss", failed=True)
+    db.apply_schema()
+
+    with psycopg.connect(mvp_database) as conn:
+        assert conn.execute("SELECT source, calls, failed FROM llm_calls").fetchall() == [("rss", 2, 1)]
+        assert conn.execute("SELECT title FROM saves").fetchall() == [("stary",)]

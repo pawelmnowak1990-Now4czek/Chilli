@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 
-from app import language
+from app import language, llm_usage
 from app.config import settings
 from app.untrusted import UNTRUSTED_CONTENT
 from app.llm import LLMProvider, LLMRefusal, TextPart
@@ -86,13 +86,15 @@ def rate_save(
     content: str,
     projects: list[Project],
     provider: LLMProvider | None = None,
+    source: llm_usage.Source = "rating",
 ) -> list[Rating]:
     """Asks the model for a rating and returns only valid entries: a known project, the score clamped
-    to 1-10, each project once. Without active projects there is nothing to rate, so no call is made."""
+    to 1-10, each project once. Without active projects there is nothing to rate, so no call is made.
+    `source` labels the call in the llm_calls counter: "rating" for saves, "rss" for feed entries."""
     if not projects:
         return []
     if provider is None:
-        provider = factory.get_provider()
+        provider = factory.get_provider(source)
     system = system_prompt(language.language_name(settings.content_language), language.owner_label(settings.owner_name))
     try:
         output = provider.parse(

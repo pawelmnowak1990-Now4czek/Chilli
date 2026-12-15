@@ -29,7 +29,7 @@ def test_doctor_runs_and_never_prints_secrets(database_url: str, tmp_path: Path)
     )
     output = result.stdout + result.stderr
     assert "Traceback" not in output, output
-    for line in ("OK    database: connected", "OK    pgvector:", "OK    schema:", "OK    MCP server: mounted", "WARN  model call: skipped"):
+    for line in ("OK    database: connected", "OK    pgvector:", "OK    schema:", "OK    MCP server: mounted", "WARN  model call: skipped", "OK    model calls (7 days):"):
         assert line in output, output
     for sentinel in ("cap-sentinel", "mcp-sentinel", "key-sentinel"):
         assert sentinel not in output
