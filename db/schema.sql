@@ -298,3 +298,14 @@ CREATE TABLE IF NOT EXISTS curator_schedule (
     id            integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     checked_slot  timestamptz NOT NULL   -- the scheduled moment (CURATOR_TIME on some day) last handled
 );
+
+-- 0.3.0: the same link saved again does not make a second save (app/link_key.py, app/saves.py insert_link).
+-- url_key is the normalised address ('https://www.example.com/post/?utm_source=x' -> 'example.com/post',
+-- an X post -> 'x.com/status/<number>'), filled for links when they are saved.
+-- Deliberately NOT a unique index: rows saved before 0.3.0 may already hold duplicates, and this file
+-- runs on every start, so a unique index would stop the service until they are merged. Two saves of
+-- the same link at the same moment are kept apart by an advisory lock on the key instead. Existing
+-- rows get their key, and existing duplicates are merged (hidden with duplicate_of, nothing deleted),
+-- only by the one-time command `python -m app.merge_duplicates --apply` (docs/dev/40-dedupe-x-posts.md).
+ALTER TABLE saves ADD COLUMN IF NOT EXISTS url_key text;
+CREATE INDEX IF NOT EXISTS saves_url_key_idx ON saves (url_key) WHERE url_key IS NOT NULL;

@@ -126,6 +126,9 @@ class Settings(BaseSettings):
     # First sync: true = import every bookmark X still returns (up to about 800);
     # false = only mark the current ones as seen, so only bookmarks added later come in.
     x_bookmarks_backfill: bool = False
+    # How many photos attached to a saved X post are read with the vision model (app/processing.py).
+    # Each photo is one model call. 0 = only the post text, as before 0.3.
+    x_post_images: int = 4
 
     # Validators run when the settings are read, so a typo stops the service at startup with a
     # readable message instead of failing at 3:30 at night.

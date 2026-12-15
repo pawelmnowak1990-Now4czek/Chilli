@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import feedparser
 import httpx
@@ -260,8 +260,8 @@ def save_entry(conn: psycopg.Connection, entry_id: int) -> UUID:
         return save_id
     if not url:
         raise ValueError(f"entry {entry_id} has no URL")
-    save_id = uuid4()
-    saves.insert_capture(conn, save_id, source_type="link", url=url)
+    # The link may already be saved from the phone or the extension: insert_link then returns that save.
+    save_id, _ = saves.insert_link(conn, url)
     conn.execute("UPDATE feed_entries SET save_id = %s WHERE id = %s", (save_id, entry_id))
     return save_id
 
