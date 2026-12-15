@@ -16,6 +16,7 @@ from uuid import UUID
 
 import anyio
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from app import db, embeddings, feeds, gaps, language, processing, projects, recall, search, search_misses, topics
 from app.config import settings
@@ -68,19 +69,49 @@ server = MCPServer(name="Chilli", instructions=build_instructions(language.owner
 
 
 @server.tool()
-async def search_saves(query: str, limit: int = 10, status: str | None = None) -> list[dict[str, Any]]:
+async def search_saves(
+    query: str,
+    limit: int = 10,
+    status: str | None = None,
+    kind: str | None = None,
+    source_type: str | None = None,
+    tag: str | None = None,
+    project: str | None = None,
+    min_score: int = 1,
+    days: int | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[dict[str, Any]]:
     """Searches saves by content and meaning (full-text and semantic at once).
 
     query: what you are looking for, in plain words. Words in the language the saves are described in
         also match the full text; the semantic part understands other languages too.
     limit: how many results (default 10, max 50).
-    status: optionally only saves with this status (nowy, przejrzany, wykorzystany, archiwum).
+    The optional filters below narrow the search itself, so a match is found even when many
+    closer saves do not pass them. All given filters must hold.
+    status: only saves with this status (nowy, przejrzany, wykorzystany, archiwum).
+    kind: only this kind: pomysł (idea), artykuł (article), narzędzie (tool), produkt (product), inne (other).
+    source_type: only screenshot, link or text saves.
+    tag: only saves with this tag (any letter case, with or without #).
+    project: only saves rated for this project (name from list_projects), at least min_score.
+    min_score: lowest 1-10 score for the project (default 1); above 1 it needs project.
+    days: only saves from the last days.
+    since, until: only saves from this date range (YYYY-MM-DD, both days included, owner's time zone).
+    An unknown kind, source_type or project, a malformed date, or min_score without project is an error.
     """
 
     def run() -> list[dict[str, Any]]:
         vector = embeddings.embed_query(query)
         with db.connect() as conn:
-            results = search.search_saves(conn, query, vector, limit=min(limit, 50), status=status)
+            try:
+                results = search.search_saves(
+                    conn, query, vector, limit=min(limit, 50), status=status, kind=kind, source_type=source_type,
+                    tag=tag, project=project, min_score=min_score, days=days, since=since, until=until,
+                )
+            except ValueError as error:
+                # The MCP SDK sends only "Error executing tool" for a plain exception (its text could
+                # leak internals). A filter error is the client's own input and says how to fix it.
+                raise ToolError(str(error)) from error
         if settings.log_search_misses:
             _log_miss_quietly(query, vector)
         return results

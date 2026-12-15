@@ -330,6 +330,67 @@ def test_save_feed_entry_creates_a_link_save_and_processes_it(
     assert processed == [save_id]
     assert call(mcp, "save_feed_entry", {"entry_id": 999999}).get("isError") is True
 
+# --- Search filters (docs/dev/42-search-filters.md) ---
+
+
+def insert_described(conn: psycopg.Connection, title: str, kind: str, days_ago: int = 0) -> str:
+    return str(conn.execute(
+        """INSERT INTO saves (source_type, title, summary, content_text, kind, tags, embedding, created_at, processed_at)
+           VALUES ('link', %s, '', 'ROW_NUMBER', %s, '{sql}', %s::vector, now() - make_interval(days => %s), now())
+           RETURNING id""",
+        (title, kind, "[" + ",".join(["0.1"] * 384) + "]", days_ago),
+    ).fetchone()[0])
+
+
+def search_titles(client: TestClient, **filters: Any) -> list[str]:
+    result = call(client, "search_saves", {"query": "ROW_NUMBER", **filters})
+    assert result.get("isError") is not True, result
+    return sorted(row["title"] for row in result["structuredContent"]["result"])
+
+
+def test_search_filters_through_mcp(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    tool = insert_described(db_conn, "Fresh tool", "narzędzie", days_ago=2)
+    old_tool = insert_described(db_conn, "Old tool", "narzędzie", days_ago=20)
+    insert_described(db_conn, "Fresh article", "artykuł", days_ago=2)
+    insert_described(db_conn, "Unrated tool", "narzędzie", days_ago=1)
+    project_id = db_conn.execute("INSERT INTO projects (name) VALUES ('Glami BI') RETURNING id").fetchone()[0]
+    for save_id in (tool, old_tool):
+        db_conn.execute("INSERT INTO save_projects (save_id, project_id, score, reason) VALUES (%s, %s, 8, '')",
+                        (save_id, project_id))
+    initialize(mcp)
+
+    assert search_titles(mcp) == ["Fresh article", "Fresh tool", "Old tool", "Unrated tool"]
+    assert search_titles(mcp, kind="narzędzie") == ["Fresh tool", "Old tool", "Unrated tool"]
+    assert search_titles(mcp, source_type="link", tag="SQL", status="nowy") == [
+        "Fresh article", "Fresh tool", "Old tool", "Unrated tool"]
+    assert search_titles(mcp, project="glami bi", min_score=8) == ["Fresh tool", "Old tool"]
+    assert search_titles(mcp, days=7) == ["Fresh article", "Fresh tool", "Unrated tool"]
+    assert search_titles(mcp, since="2000-01-01", until="2000-12-31") == []
+    assert search_titles(mcp, kind="narzędzie", project="Glami BI", days=7) == ["Fresh tool"]
+
+
+@pytest.mark.parametrize(
+    ("filters", "message"),
+    [({"kind": "tool"}, "unknown kind 'tool'"), ({"project": "nope"}, "no such project 'nope'")],
+)
+def test_search_with_a_bad_filter_is_an_error(mcp: TestClient, filters: dict[str, Any], message: str) -> None:
+    initialize(mcp)
+    result = call(mcp, "search_saves", {"query": "x", **filters})
+    assert result.get("isError") is True
+    assert message in json.dumps(result, ensure_ascii=False)
+
+
+def test_search_description_lists_every_filter(mcp: TestClient) -> None:
+    initialize(mcp)
+    tools = rpc(mcp, "tools/list").json()["result"]["tools"]
+    tool = next(t for t in tools if t["name"] == "search_saves")
+    filters = ["status", "kind", "source_type", "tag", "project", "min_score", "days", "since", "until"]
+    assert set(tool["inputSchema"]["properties"]) == {"query", "limit", *filters}
+    for name in filters:
+        assert f"{name}:" in tool["description"] or f"{name}," in tool["description"], name
+    assert "narzędzie (tool)" in tool["description"]
+
+
 # --- Search misses (stage 7c) ---
 
 

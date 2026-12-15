@@ -73,7 +73,7 @@ Read only:
 
 | Tool | What it does |
 | --- | --- |
-| `search_saves(query, limit, status)` | Search by content and meaning (full-text and semantic at once), in any language. |
+| `search_saves(query, limit, status, kind, source_type, tag, project, min_score, days, since, until)` | Search by content and meaning (full-text and semantic at once), in any language. The optional filters narrow the search itself: kind (`narzędzie`, `artykuł`, ...), source type, tag, project with a lowest score, the last N days or a date range. |
 | `get_save(save_id)` | One save in full: text, URL, status, note and ratings for each project. |
 | `list_recent(days, status, limit)` | Saves from the last days, newest first. |
 | `list_projects(only_active)` | Your projects that saves are rated against, with their own sites and how many saves fit each. |
