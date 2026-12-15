@@ -301,7 +301,7 @@ echo
 echo "  Capture URL (phone shortcuts, browser extension): $BASE/capture"
 echo "  Capture token (header Authorization: Bearer ...): $CAPTURE_TOKEN"
 echo
-echo "  MCP server URL (Claude, ChatGPT, Cursor...): $BASE/mcp"
+echo "  MCP server URL (Claude, Cursor and other MCP clients): $BASE/mcp"
 echo "  MCP header: Authorization: Bearer $MCP_SECRET"
 echo "  In claude.ai: Customize > Connectors > + Add > Add custom connector, the URL above, then either"
 echo "  sign-in method \"API key\" with the secret above (without \"Bearer\"), Send as \"Authorization: Bearer\","
