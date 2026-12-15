@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chilli",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Save a page, selection or screenshot to your Chilli knowledge base and see what you already saved about it.",
   "permissions": [
     "contextMenus",
