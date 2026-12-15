@@ -127,8 +127,9 @@ instead: then Chilli reads the whole page.
 
 If you already use Tasker or MacroDroid, their HTTP Request action can send the same requests:
 `POST` to the capture URL with the `Authorization: Bearer <token>` header, and either a multipart form
-with an `image` file field or a JSON body `{"url": "..."}`. Both apps can also trigger an HTTP
-Shortcuts shortcut. This guide does not cover them step by step.
+with an `image` file field or a JSON body `{"url": "..."}` (all request shapes:
+[browser extension guide](browser-extension.md#what-a-save-sends-post-capture)). Both apps can also
+trigger an HTTP Shortcuts shortcut. This guide does not cover them step by step.
 
 ## Security
 

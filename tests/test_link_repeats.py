@@ -340,3 +340,39 @@ def test_komenda_podglad_i_apply(
     merge_duplicates.main()
     assert "merged: 1 groups, 1 saves hidden" in capsys.readouterr().out
     assert duplicate_of(db_conn, b) == a
+
+
+# --- page text from the browser on a repeat save (docs/dev/46-capture-page-text.md) ------------
+
+
+def test_link_z_bledem_zapisany_ponownie_z_tekstem_strony_zapisuje_nowy_tekst(
+    client: TestClient, db_conn: psycopg.Connection, processed_ids: list
+) -> None:
+    first = capture(client, "https://a.pl/zablokowany")
+    db_conn.execute("UPDATE saves SET error = 'FetchError: HTTP 403' WHERE id = %s", (first,))
+
+    body = {"url": "https://a.pl/zablokowany", "page_text": "Tekst z przeglądarki.", "title": "Zablokowany"}
+    response = client.post("/capture", json=body, headers=AUTH)
+
+    assert response.status_code == 202 and response.json()["id"] == first
+    assert len(processed_ids) == 2
+    row = db_conn.execute("SELECT error, page_text, title FROM saves WHERE id = %s", (first,)).fetchone()
+    assert row == (None, "Tekst z przeglądarki.", "Zablokowany")
+
+
+def test_ponowny_zapis_bez_tekstu_nie_kasuje_zapisanego_tekstu(db_conn: psycopg.Connection) -> None:
+    save_id, _ = saves.insert_link(db_conn, "https://a.pl/b", page_text="pierwszy tekst", title="B")
+    db_conn.execute("UPDATE saves SET error = 'FetchError: HTTP 403' WHERE id = %s", (save_id,))
+
+    assert saves.insert_link(db_conn, "https://a.pl/b") == (save_id, True)
+    row = db_conn.execute("SELECT error, page_text, title FROM saves WHERE id = %s", (save_id,)).fetchone()
+    assert row == (None, "pierwszy tekst", "B")
+
+
+def test_ponowny_zapis_przetworzonego_linku_nie_zmienia_tekstu(db_conn: psycopg.Connection) -> None:
+    # A save that is processed (or still waiting) is left alone, as before: no new text, no processing.
+    save_id, _ = saves.insert_link(db_conn, "https://a.pl/c")
+    db_conn.execute("UPDATE saves SET processed_at = now(), page_text = 'pobrana strona' WHERE id = %s", (save_id,))
+
+    assert saves.insert_link(db_conn, "https://a.pl/c", page_text="z przeglądarki") == (save_id, False)
+    assert db_conn.execute("SELECT page_text FROM saves WHERE id = %s", (save_id,)).fetchone() == ("pobrana strona",)

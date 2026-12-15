@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import psycopg
+import pytest
 from PIL import Image
 
 from app import fetch, processing, saves
@@ -232,3 +233,146 @@ def test_zaznaczenie_opisane_bez_pobierania_strony(db_conn: psycopg.Connection, 
     assert row is not None
     assert row[:3] == ("Poradnik SQL", "ROW_NUMBER i Poradnik SQL w zaznaczeniu", "https://example.com/artykul")
     assert row[3] is not None and row[4] is None
+
+
+# --- links with the page text from the browser (docs/dev/46-capture-page-text.md) ----------------
+
+BROWSER_TEXT = "Tekst strony widziany w przeglądarce: ROW_NUMBER i Poradnik SQL."
+
+
+def insert_browser_link(conn: psycopg.Connection, title: str | None = "Tytuł z przeglądarki") -> UUID:
+    save_id, _ = saves.insert_link(conn, "https://example.com/artykul", page_text=BROWSER_TEXT, title=title)
+    return save_id
+
+
+def forbidden_fetch(url: str) -> fetch.FetchedPage:
+    raise fetch.FetchError(f"HTTP 403: {url}")
+
+
+def describing(expected_text: str, expected_title: str | None, seen: list | None = None) -> processing.PageAnalyzer:
+    """A stand-in model that checks which text and title it was given."""
+
+    def analyze_page(url: str, text: str, title: str | None, author: str | None) -> LinkAnalysis:
+        assert (text, title) == (expected_text, expected_title)
+        if seen is not None:
+            seen.append(author)
+        return LinkAnalysis(title="Poradnik SQL", summary="Funkcje okna.", kind="artykuł", tags=["sql"], source_app="Blog")
+    return analyze_page
+
+
+def saved(conn: psycopg.Connection, save_id: UUID) -> tuple:
+    row = conn.execute(
+        "SELECT title, content_text, page_text, processed_at IS NOT NULL, error FROM saves WHERE id = %s", (save_id,)
+    ).fetchone()
+    assert row is not None
+    return row
+
+
+def test_link_403_z_tekstem_z_przegladarki_jest_przetworzony(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    save_id = insert_browser_link(db_conn)
+
+    processing.process_save(
+        save_id, analyze_page=describing(BROWSER_TEXT, "Tytuł z przeglądarki"), fetch_page=forbidden_fetch, embed=fake_embed
+    )
+
+    assert saved(db_conn, save_id) == ("Poradnik SQL", BROWSER_TEXT, BROWSER_TEXT, True, None)
+
+
+def test_link_403_bez_tekstu_z_przegladarki_jak_dotad(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    save_id, _ = saves.insert_link(db_conn, "https://example.com/artykul")
+
+    processing.process_save(save_id, analyze_page=fake_analyze_page, fetch_page=forbidden_fetch, embed=fake_embed)
+
+    assert saved(db_conn, save_id) == (None, None, None, False, "FetchError: HTTP 403: https://example.com/artykul")
+
+
+def test_dobra_strona_wygrywa_z_tekstem_z_przegladarki(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    # The server's own fetch comes first; the browser's text and title are not used at all.
+    save_id = insert_browser_link(db_conn)
+
+    processing.process_save(save_id, analyze_page=fake_analyze_page, fetch_page=fake_fetch, embed=fake_embed)
+
+    assert saved(db_conn, save_id) == ("Poradnik SQL", ARTICLE.text, ARTICLE.text, True, None)
+
+
+def test_strona_tylko_z_opisem_ustepuje_tekstowi_z_przegladarki(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    # partial = only the meta description; the browser's copy is fuller. The page's own title and author stay.
+    save_id = insert_browser_link(db_conn)
+
+    def partial_fetch(url: str) -> fetch.FetchedPage:
+        return fetch.FetchedPage(text="Krótki opis.", title="Tytuł strony", author="Jan", partial=True)
+
+    authors: list = []
+    processing.process_save(
+        save_id, analyze_page=describing(BROWSER_TEXT, "Tytuł strony", authors), fetch_page=partial_fetch, embed=fake_embed
+    )
+
+    assert saved(db_conn, save_id)[1:] == (BROWSER_TEXT, BROWSER_TEXT, True, None)
+    assert authors == ["Jan"]
+
+
+def test_strona_tylko_z_opisem_bez_tekstu_z_przegladarki_jak_dotad(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    save_id, _ = saves.insert_link(db_conn, "https://example.com/artykul", title="Tytuł z przeglądarki")
+
+    def partial_fetch(url: str) -> fetch.FetchedPage:
+        return fetch.FetchedPage(text="Krótki opis ROW_NUMBER.", partial=True)
+
+    # The page gave no title: the browser's title is the hint.
+    processing.process_save(
+        save_id, analyze_page=describing("Krótki opis ROW_NUMBER.", "Tytuł z przeglądarki"), fetch_page=partial_fetch,
+        embed=lambda text: [0.1] * 384,
+    )
+
+    assert saved(db_conn, save_id)[1:] == ("Krótki opis ROW_NUMBER.", "Krótki opis ROW_NUMBER.", True, None)
+
+
+def test_post_z_samym_linkiem_ustepuje_tekstowi_z_przegladarki(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    # A post whose text is only a link and whose photo has no readable text: before, an error.
+    save_id = insert_browser_link(db_conn, title=None)
+
+    def only_link(url: str) -> fetch.FetchedPage:
+        return fetch.FetchedPage(text="https://t.co/abc", image_urls=["https://pbs.twimg.com/media/a.jpg"])
+
+    def no_photo(url: str) -> bytes:
+        raise fetch.FetchError("HTTP 404")
+
+    processing.process_save(
+        save_id, analyze_page=describing(BROWSER_TEXT, None), fetch_page=only_link, embed=fake_embed,
+        download_image=no_photo,
+    )
+
+    assert saved(db_conn, save_id) == ("Poradnik SQL", BROWSER_TEXT, BROWSER_TEXT, True, None)
+
+
+def test_tekst_z_przegladarki_z_samymi_linkami_to_brak_tekstu(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    save_id, _ = saves.insert_link(db_conn, "https://example.com/artykul", page_text="https://example.com/x")
+
+    processing.process_save(save_id, analyze_page=fake_analyze_page, fetch_page=forbidden_fetch, embed=fake_embed)
+
+    assert saved(db_conn, save_id)[3:] == (False, "FetchError: HTTP 403: https://example.com/artykul")
+
+
+def test_tekst_z_przegladarki_idzie_przez_ten_sam_prompt_co_strona(
+    db_conn: psycopg.Connection, images_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No separate path for browser text: the real analyze_page builds the prompt with the untrusted-content rule.
+    from app import link_analysis
+    from app.untrusted import UNTRUSTED_CONTENT
+
+    calls: list = []
+
+    class FakeProvider:
+        def parse(self, system: str, content: list, schema: type, max_tokens: int, model: str) -> LinkAnalysis:
+            calls.append((system, content[0].text))
+            return LinkAnalysis(title="Poradnik SQL", summary="s", kind="artykuł", tags=["sql"], source_app=None)
+
+    monkeypatch.setattr(link_analysis.factory, "get_provider", lambda: FakeProvider())
+    monkeypatch.setattr(link_analysis.factory, "text_model", lambda: "model")
+    save_id = insert_browser_link(db_conn)
+
+    processing.process_save(save_id, fetch_page=forbidden_fetch, embed=fake_embed)
+
+    system, user = calls[0]
+    assert UNTRUSTED_CONTENT in system
+    assert BROWSER_TEXT in user and "Tytuł z przeglądarki" in user
+    assert saved(db_conn, save_id)[3:] == (True, None)

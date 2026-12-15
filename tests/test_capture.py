@@ -236,3 +236,55 @@ def test_zaznaczenie_ze_zlym_adresem_zapisuje_tekst(client: TestClient, db_conn:
     response = client.post("/capture", json={"text": "notatka", "url": "chrome://newtab/"}, headers=AUTH)
     assert response.status_code == 202
     assert db_conn.execute("SELECT url FROM saves").fetchone() == (None,)
+
+
+# --- link with the page text from the browser (docs/dev/46-capture-page-text.md) ---------------
+
+
+def test_link_z_tekstem_strony_i_tytulem(
+    client: TestClient, db_conn: psycopg.Connection, processed_ids: list
+) -> None:
+    body = {"url": "https://example.com/za-logowaniem", "page_text": "Treść widoczna w przeglądarce.", "title": "Strona B"}
+    response = client.post("/capture", json=body, headers=AUTH)
+
+    assert response.status_code == 202
+    row = db_conn.execute(
+        "SELECT source_type, url, title, page_text, content_text, processed_at FROM saves WHERE id = %s",
+        (response.json()["id"],),
+    ).fetchone()
+    assert row == ("link", "https://example.com/za-logowaniem", "Strona B", "Treść widoczna w przeglądarce.", None, None)
+    assert len(processed_ids) == 1
+
+
+def test_link_tylko_z_adresem_jak_dotad(client: TestClient, db_conn: psycopg.Connection) -> None:
+    # Older extensions and the phone shortcuts send only {url}: nothing else is stored.
+    response = client.post("/capture", json={"url": "https://example.com/artykul"}, headers=AUTH)
+    assert response.status_code == 202
+    row = db_conn.execute("SELECT title, page_text FROM saves").fetchone()
+    assert row == (None, None)
+
+
+def test_link_z_pustym_tekstem_strony_to_brak_tekstu(client: TestClient, db_conn: psycopg.Connection) -> None:
+    body = {"url": "https://example.com/a", "page_text": "  \n ", "title": "  "}
+    assert client.post("/capture", json=body, headers=AUTH).status_code == 202
+    assert db_conn.execute("SELECT title, page_text FROM saves").fetchone() == (None, None)
+
+
+def test_link_z_za_dlugim_tekstem_strony_422(client: TestClient, db_conn: psycopg.Connection) -> None:
+    body = {"url": "https://example.com/a", "page_text": "x" * 200_001}
+    response = client.post("/capture", json=body, headers=AUTH)
+    assert response.status_code == 422
+    assert "page_text" in response.text
+    assert count_saves(db_conn) == 0
+
+
+def test_link_z_tekstem_strony_na_granicy_limitu(client: TestClient, db_conn: psycopg.Connection) -> None:
+    body = {"url": "https://example.com/a", "page_text": "x" * 200_000}
+    assert client.post("/capture", json=body, headers=AUTH).status_code == 202
+
+
+def test_link_z_za_dlugim_tytulem_jest_przyciety(client: TestClient, db_conn: psycopg.Connection) -> None:
+    # The title is only a hint: an overlong one does not cost the save.
+    body = {"url": "https://example.com/a", "title": "T" * 600}
+    assert client.post("/capture", json=body, headers=AUTH).status_code == 202
+    assert db_conn.execute("SELECT length(title) FROM saves").fetchone() == (500,)

@@ -19,10 +19,15 @@ def insert_capture(
     url: str | None = None,
     content_text: str | None = None,
     title: str | None = None,
+    page_text: str | None = None,
 ) -> None:
     """Adds a freshly accepted save. For selected text (source_type 'text') the content and page
     title are known right away; the model later replaces the title with its own. The model's fields
     (title, summary...) stay empty, and `processed_at` = NULL means "waiting to be processed" (step 4).
+
+    A link from the browser extension may come with the page text the browser sees (`page_text`) and
+    its title. They wait in the row: processing uses them only when the server cannot fetch the page
+    itself, and a successful fetch overwrites page_text with the fetched copy (mark_processed).
 
     `%s` are parameter placeholders: psycopg inserts the values safely, without gluing SQL text together,
     so no address or file name can change the query (protection against SQL injection).
@@ -32,21 +37,28 @@ def insert_capture(
     key = link_key(url) if source_type == "link" else None
     conn.execute(
         """
-        INSERT INTO saves (id, source_type, image_path, url, content_text, title, url_key)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO saves (id, source_type, image_path, url, content_text, title, url_key, page_text)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (save_id, source_type, image_path, url, content_text, title, key),
+        (save_id, source_type, image_path, url, content_text, title, key, page_text),
     )
 
 
-def insert_link(conn: psycopg.Connection, url: str) -> tuple[UUID, bool]:
+def insert_link(
+    conn: psycopg.Connection, url: str, page_text: str | None = None, title: str | None = None
+) -> tuple[UUID, bool]:
     """Saves a link, or returns the save that already holds the same link (same url_key).
 
     Returns (save id, whether it needs processing):
     - new link: (new id, True);
     - already saved and processed, or still waiting to be processed: (that id, False), nothing changes;
     - already saved but its processing failed: the error is cleared and (that id, True), so saving
-      the link again is how the owner retries it.
+      the link again is how the owner retries it. Page text and title sent with the retry replace the
+      stored ones (the earlier failure is often exactly the page the server could not fetch);
+      `coalesce` keeps the stored ones when the retry sends none.
+
+    `page_text` and `title` (browser extension, optional) are stored only for a new save or a retry:
+    a save that is processed or still waiting is left as it is.
 
     Two saves of the same link at the same moment (a double tap, the phone and the extension at once)
     would both miss each other in the lookup and both insert. pg_advisory_xact_lock makes the second
@@ -62,10 +74,15 @@ def insert_link(conn: psycopg.Connection, url: str) -> tuple[UUID, bool]:
                 save_id, error = existing
                 if error is None:
                     return save_id, False
-                conn.execute("UPDATE saves SET error = NULL WHERE id = %s", (save_id,))
+                conn.execute(
+                    """UPDATE saves SET error = NULL,
+                           page_text = coalesce(%s, page_text), title = coalesce(%s, title)
+                       WHERE id = %s""",
+                    (page_text, title, save_id),
+                )
                 return save_id, True
         save_id = uuid4()
-        insert_capture(conn, save_id, source_type="link", url=url)
+        insert_capture(conn, save_id, source_type="link", url=url, title=title, page_text=page_text)
     return save_id, True
 
 
@@ -100,7 +117,8 @@ def get_save(conn: psycopg.Connection, save_id: UUID) -> dict[str, Any] | None:
     """One save as a dict {column: value}, or None when there is no such id."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "SELECT id, source_type, image_path, url, title, content_text, processed_at FROM saves WHERE id = %s",
+            """SELECT id, source_type, image_path, url, title, content_text, page_text, processed_at
+               FROM saves WHERE id = %s""",
             (save_id,),
         )
         return cur.fetchone()
