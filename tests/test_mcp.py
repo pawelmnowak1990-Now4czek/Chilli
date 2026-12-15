@@ -16,7 +16,7 @@ from app.config import settings
 TOOLS = {"search_saves", "get_save", "list_recent", "set_status", "list_projects", "upsert_project", "top_saves",
          "from_archive", "remind_save", "due_reminders",
          "add_feed", "list_feeds", "set_feed_active", "feed_highlights", "save_feed_entry",
-         "report_gap", "list_gaps", "resolve_gap", "list_topics", "get_topic"}
+         "report_gap", "list_gaps", "resolve_gap", "list_topics", "get_topic", "list_failed_saves", "retry_save"}
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
@@ -73,6 +73,22 @@ def test_wyszukiwanie_przez_mcp(mcp: TestClient, db_conn: psycopg.Connection) ->
     result = response.json()["result"]
     assert result.get("isError") is not True, result
     assert "Funkcje okna" in json.dumps(result, ensure_ascii=False)
+
+
+def test_failed_saves_over_mcp(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    """End to end over JSON-RPC; the retry itself is covered in tests/test_failed_saves.py."""
+    save_id = db_conn.execute(
+        "INSERT INTO saves (source_type, url, error) VALUES ('link', 'https://a.example/x', 'FetchError: HTTP 500')"
+        " RETURNING id"
+    ).fetchone()[0]
+    initialize(mcp)
+    listed = call(mcp, "list_failed_saves", {})
+    assert listed.get("isError") is not True, listed
+    assert str(save_id) in json.dumps(listed) and "HTTP 500" in json.dumps(listed)
+
+    refused = call(mcp, "retry_save", {"save_id": "00000000-0000-0000-0000-000000000000"})
+    assert refused.get("isError") is True
+    assert "no save" in json.dumps(refused)
 
 
 def test_zly_sekret_to_404(mcp: TestClient) -> None:

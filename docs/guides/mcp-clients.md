@@ -85,6 +85,7 @@ Read only:
 | `list_gaps(status, project, limit)` | Knowledge gaps: what assistants looked for and did not find. `candidate` = a newer save may answer it. |
 | `list_topics(limit)` | Topic notes the curator wrote: name, number of saves, open questions. |
 | `get_topic(name)` | One topic note in full: what its saves say, open questions, and the saves themselves. |
+| `list_failed_saves(limit)` | Saves whose processing failed, newest first, with the error. |
 
 Change something:
 
@@ -98,6 +99,7 @@ Change something:
 | `save_feed_entry(entry_id)` | Turn a feed entry into a regular save. |
 | `report_gap(question, kind, context, suggestion, save_id, project)` | Report something missing, wrong or out of date. Assistants call it on their own. |
 | `resolve_gap(gap_id, status, save_id)` | Close, dismiss or reopen a gap. |
+| `retry_save(save_id)` | Process a failed save again in the background; answers `retrying` at once. |
 
 The status values are stored in Polish (`nowy`, `przejrzany`, `wykorzystany`, `archiwum`); the server
 instructions explain them to the model, so you can just say "mark it as used".

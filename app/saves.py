@@ -7,6 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from app.link_key import link_key
+from app.search import _jsonable
 from app.vision import SaveAnalysis
 
 
@@ -119,6 +120,48 @@ def list_pending(conn: psycopg.Connection) -> list[UUID]:
         """
     ).fetchall()
     return [row[0] for row in rows]
+
+
+def list_failed(conn: psycopg.Connection, limit: int = 20) -> list[dict[str, Any]]:
+    """Saves whose processing failed (`error` set), newest first.
+
+    Hidden duplicates are left out: their content lives in the save they duplicate, so retrying
+    them would only spend a model call on a row nobody sees."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """SELECT id, created_at, source_type, url, title, error FROM saves
+               WHERE error IS NOT NULL AND duplicate_of IS NULL
+               ORDER BY created_at DESC
+               LIMIT %s""",
+            (limit,),
+        )
+        return [_jsonable(row) for row in cur.fetchall()]
+
+
+def claim_retry(conn: psycopg.Connection, save_id: UUID) -> bool:
+    """Clears the error of a failed, visible save so it can be processed again. Returns False when
+    the save does not exist, has no error or is a hidden duplicate (see retry_refusal for why).
+
+    Checking and clearing in one UPDATE means two retries of the same save at once cannot both
+    win: the second finds the error already gone. With the error cleared and processed_at empty,
+    the save is also picked up by list_pending if the service restarts before the retry runs."""
+    row = conn.execute(
+        """UPDATE saves SET error = NULL
+           WHERE id = %s AND error IS NOT NULL AND duplicate_of IS NULL
+           RETURNING id""",
+        (save_id,),
+    ).fetchone()
+    return row is not None
+
+
+def retry_refusal(conn: psycopg.Connection, save_id: UUID) -> str:
+    """Why claim_retry refused this save, as a message for the person or AI that asked."""
+    row = conn.execute("SELECT error, duplicate_of FROM saves WHERE id = %s", (save_id,)).fetchone()
+    if row is None:
+        return f"no save {save_id}"
+    if row[1] is not None:
+        return f"save {save_id} is a hidden duplicate of {row[1]}; retry that save instead"
+    return f"save {save_id} has no processing error (or a retry is already running); nothing to retry"
 
 
 def mark_processed(
