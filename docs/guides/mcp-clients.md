@@ -86,6 +86,7 @@ Read only:
 | `list_topics(limit)` | Topic notes the curator wrote: name, number of saves, open questions. |
 | `get_topic(name)` | One topic note in full: what its saves say, open questions, and the saves themselves. |
 | `list_failed_saves(limit)` | Saves whose processing failed, newest first, with the error. |
+| `review_queue(limit)` | What waits for your decision: candidate gaps, due reminders, saves rated 7+ still `nowy` after 14 days, failed saves, with totals. |
 
 Change something:
 

@@ -16,7 +16,8 @@ from app.config import settings
 TOOLS = {"search_saves", "get_save", "list_recent", "set_status", "list_projects", "upsert_project", "top_saves",
          "from_archive", "remind_save", "due_reminders",
          "add_feed", "list_feeds", "set_feed_active", "feed_highlights", "save_feed_entry",
-         "report_gap", "list_gaps", "resolve_gap", "list_topics", "get_topic", "list_failed_saves", "retry_save"}
+         "report_gap", "list_gaps", "resolve_gap", "list_topics", "get_topic", "list_failed_saves", "retry_save",
+         "review_queue"}
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
@@ -89,6 +90,18 @@ def test_failed_saves_over_mcp(mcp: TestClient, db_conn: psycopg.Connection) -> 
     refused = call(mcp, "retry_save", {"save_id": "00000000-0000-0000-0000-000000000000"})
     assert refused.get("isError") is True
     assert "no save" in json.dumps(refused)
+
+
+def test_review_queue_over_mcp(mcp: TestClient, db_conn: psycopg.Connection) -> None:
+    """End to end over JSON-RPC; the sections themselves are covered in tests/test_review.py."""
+    initialize(mcp)
+    queue = call(mcp, "review_queue", {"limit": 5})
+    assert queue.get("isError") is not True, queue
+    assert "nowy_older_than_14_days" in json.dumps(queue)
+
+    refused = call(mcp, "review_queue", {"limit": 0})
+    assert refused.get("isError") is True
+    assert "limit must be at least 1" in json.dumps(refused)
 
 
 def test_zly_sekret_to_404(mcp: TestClient) -> None:
