@@ -7,8 +7,9 @@
 [![CI](https://github.com/pawelmnowak1990-Now4czek/Chilli/actions/workflows/ci.yml/badge.svg)](https://github.com/pawelmnowak1990-Now4czek/Chilli/actions/workflows/ci.yml)
 [![Chilli MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/pawelmnowak1990-Now4czek/chilli/badges/score.svg)](https://glama.ai/mcp/servers/pawelmnowak1990-Now4czek/chilli)
 
-Self-hosted memory for Claude, ChatGPT and Cursor: screenshots and links go to your own server, a model
-describes them, and your assistant finds them over MCP.
+Self-hosted memory for Claude and other MCP clients such as Cursor: screenshots and links go to your own
+server, a model describes them, and your assistant finds them over MCP. ChatGPT: planned (it needs OAuth,
+which Chilli does not have yet).
 
 ![Chilli demo: save a screenshot or a link with one tap, then ask your AI about it weeks later](docs/assets/demo.gif)
 
@@ -67,8 +68,9 @@ Try it with demo data first: `docker compose exec api python -m app.demo_seed --
 
 ## Status
 
-v0.3, early. Tested live with Claude (Anthropic); the OpenAI-compatible adapter, local models and the
-ChatGPT connector are covered by tests only so far. Feedback and reports of what works are welcome via
+v0.3, early. Tested live with Claude (Anthropic); the OpenAI-compatible adapter and local models are
+covered by tests only so far. ChatGPT is not supported yet: its connectors may require OAuth, which is
+planned ([details](docs/guides/mcp-clients.md#chatgpt)). Feedback and reports of what works are welcome via
 [issues](https://github.com/pawelmnowak1990-Now4czek/chilli/issues).
 
 License: MIT, see [LICENSE](LICENSE).
