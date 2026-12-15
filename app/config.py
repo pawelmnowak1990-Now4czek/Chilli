@@ -15,7 +15,14 @@ class Settings(BaseSettings):
     # Field names match the variable names in .env (case does not matter).
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Free label shown by /health. setup.sh writes "production"; it also decides the API_DOCS default.
     env: str = "dev"
+
+    # Whether /docs, /redoc and /openapi.json are served. They need no token, so on a public server
+    # they show anyone the full API and the Chilli version. Empty = automatic: off when ENV is
+    # production or prod, on otherwise (a laptop, tests). true or false forces it either way.
+    # A plain str rather than bool, so that "empty" can mean "decide from ENV".
+    api_docs: str = ""
 
     # Public address of this server, e.g. https://chilli.example.com (no trailing slash).
     # The MCP server only accepts requests for this host (app/public_url.py), and the address is
@@ -142,11 +149,25 @@ class Settings(BaseSettings):
             raise ValueError(f"TIMEZONE {value!r} is not a known time zone; use a name like Europe/Warsaw or UTC") from error
         return value
 
+    @field_validator("api_docs")
+    @classmethod
+    def _docs_switch(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in ("", "true", "false"):
+            raise ValueError(f"API_DOCS {value!r} must be true, false or empty (automatic)")
+        return value
+
     @field_validator("curator_time")
     @classmethod
     def _clock_time(cls, value: str) -> str:
         parse_clock(value)
         return value.strip()
+
+    def api_docs_enabled(self) -> bool:
+        """API_DOCS if set, otherwise on everywhere except a production ENV."""
+        if self.api_docs:
+            return self.api_docs == "true"
+        return self.env.strip().lower() not in ("production", "prod")
 
     def zone(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)

@@ -95,6 +95,8 @@ def test_env_loads_in_the_app_settings(tmp_path: Path, stub_bin: Path) -> None:
     assert loaded.mcp_secret_in_url is False
     assert loaded.content_language == "pl" and loaded.owner_name == "Ana"
     assert loaded.timezone == "America/New_York" and loaded.curator_enabled is False
+    # setup.sh writes ENV=production, which turns the public API docs off (API_DOCS).
+    assert loaded.env == "production" and loaded.api_docs_enabled() is False
 
 
 def test_refuses_to_overwrite_existing_env(tmp_path: Path, stub_bin: Path) -> None:
