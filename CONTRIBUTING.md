@@ -14,6 +14,9 @@ uv pip install --python .venv/bin/python -r requirements.txt -r requirements-dev
 The tests start a temporary Postgres 16 with pgvector through the `pgserver` package, so no Docker is
 needed. The first run downloads the embedding model (about 120 MB) into `.cache/`.
 
+Package versions are pinned in `constraints.txt`, which both requirements files load. To add or update
+a package, see `docs/dev/41-pinned-dependencies.md`.
+
 ## How the code is written
 
 The code is meant to be read by people who know SQL well and are less at home in Python:

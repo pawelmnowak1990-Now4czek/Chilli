@@ -2,8 +2,9 @@ FROM python:3.12-slim
 
 WORKDIR /srv
 
-# Dependencies first: this layer is cached until requirements.txt changes.
-COPY requirements.txt .
+# Dependencies first: this layer is cached until requirements.txt or constraints.txt changes.
+# constraints.txt holds the exact versions (requirements.txt loads it with -c).
+COPY requirements.txt constraints.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 # The embedding model (about 120 MB) is downloaded when the image is built, not when the service
