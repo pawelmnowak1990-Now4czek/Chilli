@@ -24,6 +24,7 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            constraints.txt
 
       # The embedding model (about 120 MB) is downloaded by the tests into .cache/models;
       # caching it keeps runs fast and independent of Hugging Face being reachable.

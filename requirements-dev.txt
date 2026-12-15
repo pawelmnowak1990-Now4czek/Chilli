@@ -1,3 +1,4 @@
+-c constraints.txt   # exact versions (docs/dev/41-pinned-dependencies.md)
 # Tools for running the tests on a computer only; they do not go into the Docker image.
 pytest
 pytest-cov  # coverage report and the coverage floor in CI
