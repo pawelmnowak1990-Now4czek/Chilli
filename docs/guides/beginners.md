@@ -206,6 +206,24 @@ Your saves live only on this server. A nightly backup at 3:15 keeps 14 days of c
 (crontab -l 2>/dev/null; echo '15 3 * * * cd /opt/chilli && bash deploy/backup.sh >> /var/log/chilli-backup.log 2>&1') | crontab -
 ```
 
+These copies are on the same server as your saves, so if the server is lost, they are lost too. Keep a copy on
+your own computer as well. Make the first backup now, on the server:
+
+```bash
+cd /opt/chilli && bash deploy/backup.sh
+```
+
+Then open a **new** Terminal (Mac) or PowerShell (Windows) window **on your own computer** and copy the folder, with
+your server's address:
+
+```bash
+scp -r root@203.0.113.25:/opt/chilli-backups .
+```
+
+You get a `chilli-backups` folder in your home folder. Repeat this one command every week or so; it adds the new
+copies to the same folder. The files hold everything you saved, so keep them as private as the saves themselves.
+To restore from them: [install.md](install.md#restoring-a-backup).
+
 Many providers also sell automatic server snapshots for a small fee; turning them on protects you if
 the whole server is lost. More: [install.md](install.md#back-up).
 

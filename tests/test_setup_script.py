@@ -285,3 +285,20 @@ def test_timezone_defaults_to_this_servers_zone_and_the_curator_can_be_turned_on
 def test_curator_answer_must_be_true_or_false(tmp_path: Path, stub_bin: Path) -> None:
     result = run(tmp_path, stub_bin, "--no-start", CURATOR_ENABLED="yes")
     assert result.returncode != 0 and "CURATOR_ENABLED must be true or false" in result.stderr + result.stdout
+
+
+@pytest.mark.parametrize(
+    ("server_zone", "answer", "warned"),
+    [("Etc/UTC", "", True), ("Etc/UTC", "Europe/Warsaw", False), ("Europe/Warsaw", "", False)],
+)
+def test_warns_when_the_suggested_time_zone_is_utc(
+    tmp_path: Path, stub_bin: Path, server_zone: str, answer: str, warned: bool
+) -> None:
+    """A rented server runs on UTC, and Enter would quietly make UTC the owner's time zone."""
+    readlink = stub_bin / "readlink"
+    readlink.write_text(f"#!/bin/sh\necho /usr/share/zoneinfo/{server_zone}\n")
+    readlink.chmod(0o755)
+    result = run(tmp_path, stub_bin, "--no-start", TIMEZONE=answer)
+    assert result.returncode == 0, result.stderr
+    assert ("this server runs on UTC" in result.stdout) is warned
+    assert env_lines(tmp_path / ".env")["TIMEZONE"] == (answer or server_zone)

@@ -102,7 +102,9 @@ THE STEPS (tell me where we are, e.g. "Step 3 of 10")
    projects ("Add a Chilli project ... about ...") so saves get a 1-10 score for each.
 10. Backups and updates:
    nightly backup: `(crontab -l 2>/dev/null; echo '15 3 * * * cd /opt/chilli && bash deploy/backup.sh >> /var/log/chilli-backup.log 2>&1') | crontab -`
-   (copies in /opt/chilli-backups, 14 days; suggest the provider's snapshots too).
+   (copies in /opt/chilli-backups, 14 days; suggest the provider's snapshots too). These copies are on the
+   same server, so also have me run `scp -r root@<IP>:/opt/chilli-backups .` on my own computer, now (after a
+   first `bash deploy/backup.sh` on the server) and every week or so.
    update: `cd /opt/chilli && git pull && docker compose up -d --build`.
 
 TROUBLESHOOTING YOU SHOULD KNOW

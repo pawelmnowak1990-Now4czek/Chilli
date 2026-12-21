@@ -179,6 +179,15 @@ ask CONTENT_LANGUAGE "Language of titles and summaries (ISO code: en, pl, de...)
 ask OWNER_NAME "Your name, as the AI should call you (optional)" ""
 # This server's own zone is the best guess: /etc/localtime is a link into .../zoneinfo/<name>.
 DEFAULT_TIMEZONE="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
+# Rented servers usually run on UTC, which is rarely where their owner lives.
+case "${DEFAULT_TIMEZONE:-UTC}" in
+    *UTC|*UCT|*GMT*|*Universal|*Zulu)
+        if [ "$INTERACTIVE" -eq 1 ] || [ -z "${TIMEZONE:-}" ]; then
+            echo "Note: this server runs on UTC. If you live elsewhere, give your own time zone (for example Europe/Warsaw),"
+            echo "or \"today\" in reminders and the hour of the nightly run will follow UTC."
+        fi
+        ;;
+esac
 ask TIMEZONE "Your time zone, e.g. Europe/Warsaw or America/New_York (reminders and the nightly run follow it)" "${DEFAULT_TIMEZONE:-UTC}"
 ask CURATOR_ENABLED "Write topic notes by itself every night? Nights with new saves cost a few model calls (true/false)" "false"
 case "$CURATOR_ENABLED" in
