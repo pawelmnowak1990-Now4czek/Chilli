@@ -20,9 +20,11 @@ def list_topics(conn: psycopg.Connection, limit: int = 30) -> list[dict[str, Any
     """Topics with the number of saves and open questions, the most recently curated first."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """SELECT t.name, count(ts.save_id) AS saves, cardinality(t.open_questions) AS open_questions,
+            """SELECT t.name, count(s.id) AS saves, cardinality(t.open_questions) AS open_questions,
                       t.locked, t.curated_at
-               FROM topics t LEFT JOIN topic_saves ts ON ts.topic_id = t.id
+               FROM topics t
+               LEFT JOIN topic_saves ts ON ts.topic_id = t.id
+               LEFT JOIN saves s ON s.id = ts.save_id AND s.duplicate_of IS NULL  -- hidden ones do not count
                GROUP BY t.id
                ORDER BY t.curated_at DESC NULLS LAST, t.name
                LIMIT %s""",
@@ -45,7 +47,7 @@ def get_topic(conn: psycopg.Connection, name: str) -> dict[str, Any] | None:
         cur.execute(
             """SELECT s.id, s.created_at, s.title, s.summary, s.url, s.status
                FROM topic_saves ts JOIN saves s ON s.id = ts.save_id
-               WHERE ts.topic_id = %s
+               WHERE ts.topic_id = %s AND s.duplicate_of IS NULL
                ORDER BY s.created_at DESC""",
             (topic["id"],),
         )

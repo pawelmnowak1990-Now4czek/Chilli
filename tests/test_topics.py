@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 
-from app import export, search, topics
+from app import curator, export, search, topics
 
 
 def insert_save(conn: psycopg.Connection, title: str) -> UUID:
@@ -91,3 +91,27 @@ def test_a_long_name_finds_the_topic_it_created(db_conn: psycopg.Connection) -> 
     topic_id = topics.create_topic(db_conn, long_name)
     assert topics.find_by_name(db_conn, long_name) == topic_id
     assert topics.get_topic(db_conn, long_name) is not None
+
+
+def test_topics_with_the_same_file_name_are_all_in_the_export(db_conn: psycopg.Connection, images_dir: Path) -> None:
+    """Names in a non-Latin script all give the same slug; each note still needs its own file."""
+    for name in ("Поиск", "Базы данных"):
+        topics.create_topic(db_conn, name)
+    buffer = io.BytesIO()
+    export.write_export(db_conn, buffer)
+    with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+        files = [n for n in archive.namelist() if n.startswith("topics/")]
+        assert len(files) == len(set(files)) == 2
+        assert {archive.read(n).decode().splitlines()[0] for n in files} == {"# Поиск", "# Базы данных"}
+
+
+def test_hidden_duplicates_do_not_show_in_a_topic(db_conn: psycopg.Connection) -> None:
+    """A screenshot hidden under its link after it got a topic is no longer a save of its own."""
+    shown, hidden = insert_save(db_conn, "link"), insert_save(db_conn, "zrzut")
+    topic_id = topics.create_topic(db_conn, "T")
+    topics.add_saves(db_conn, topic_id, [shown, hidden])
+    db_conn.execute("UPDATE saves SET duplicate_of = %s WHERE id = %s", (shown, hidden))
+
+    assert [s["title"] for s in topics.get_topic(db_conn, "T")["saves"]] == ["link"]
+    assert topics.list_topics(db_conn)[0]["saves"] == 1
+    assert [item.title for item in curator.topic_items(db_conn, topic_id)] == ["link"]

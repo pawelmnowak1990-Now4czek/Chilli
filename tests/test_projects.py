@@ -255,3 +255,12 @@ def test_rerate_kandydaci(db_conn: psycopg.Connection) -> None:
 
     assert rerate.find_candidates(db_conn) == [unrated]
     assert set(rerate.find_candidates(db_conn, everything=True)) == {unrated, rated}
+
+
+def test_project_counts_leave_out_hidden_duplicates(db_conn: psycopg.Connection) -> None:
+    project = add_project(db_conn, "P")
+    shown, hidden = add_processed_save(db_conn, "a"), add_processed_save(db_conn, "b")
+    for save_id in (shown, hidden):
+        projects.store_ratings(db_conn, save_id, [Rating(project_id=project, score=8, reason="")])
+    db_conn.execute("UPDATE saves SET duplicate_of = %s WHERE id = %s", (shown, hidden))
+    assert projects.list_projects(db_conn)[0]["saves_count"] == 1

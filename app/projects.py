@@ -15,13 +15,15 @@ from app.search import LIST_COLUMNS, _jsonable
 
 
 def list_projects(conn: psycopg.Connection, only_active: bool = False) -> list[dict[str, Any]]:
-    """All projects (or only active ones) with the number of saves that match them."""
+    """All projects (or only active ones) with the number of saves that match them. Hidden duplicates
+    are not counted, so the number agrees with what top_saves and search can show."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             """SELECT p.id, p.name, p.description, p.active, p.own_sites,
-                      count(sp.save_id) AS saves_count
+                      count(s.id) AS saves_count
                FROM projects p
                LEFT JOIN save_projects sp ON sp.project_id = p.id
+               LEFT JOIN saves s ON s.id = sp.save_id AND s.duplicate_of IS NULL
                WHERE p.active OR NOT %s
                GROUP BY p.id
                ORDER BY p.name""",

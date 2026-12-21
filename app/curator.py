@@ -56,6 +56,7 @@ LOCK_KEY = 7_420_001
 class CuratorBusy(RuntimeError):
     """Another curator run holds the lock."""
 
+
 Embedder = Callable[[str], list[float]]
 
 
@@ -133,7 +134,9 @@ def pending_topics(conn: psycopg.Connection) -> list[tuple[int, str, bool, int]]
         for r in conn.execute(
             """SELECT t.id, t.name, t.locked,
                       count(*) FILTER (WHERE t.curated_at IS NULL OR ts.added_at > t.curated_at) AS new_saves
-               FROM topics t JOIN topic_saves ts ON ts.topic_id = t.id
+               FROM topics t
+               JOIN topic_saves ts ON ts.topic_id = t.id
+               JOIN saves s ON s.id = ts.save_id AND s.duplicate_of IS NULL
                GROUP BY t.id
                HAVING count(*) FILTER (WHERE t.curated_at IS NULL OR ts.added_at > t.curated_at) > 0
                ORDER BY new_saves DESC, lower(t.name)"""
@@ -196,7 +199,7 @@ def topic_items(conn: psycopg.Connection, topic_id: int, limit: int = NOTE_SAVES
     rows = conn.execute(
         """SELECT s.id, coalesce(s.title, ''), coalesce(s.summary, ''), s.tags, s.created_at::date
            FROM topic_saves ts JOIN saves s ON s.id = ts.save_id
-           WHERE ts.topic_id = %s
+           WHERE ts.topic_id = %s AND s.duplicate_of IS NULL
            ORDER BY s.created_at DESC, s.id
            LIMIT %s""",
         (topic_id, limit),
@@ -247,7 +250,7 @@ def append_to_locked(conn: psycopg.Connection, topic_id: int) -> None:
     rows = conn.execute(
         """SELECT s.id, coalesce(s.title, '')
            FROM topics t JOIN topic_saves ts ON ts.topic_id = t.id JOIN saves s ON s.id = ts.save_id
-           WHERE t.id = %s AND (t.curated_at IS NULL OR ts.added_at > t.curated_at)
+           WHERE t.id = %s AND s.duplicate_of IS NULL AND (t.curated_at IS NULL OR ts.added_at > t.curated_at)
            ORDER BY s.created_at""",
         (topic_id,),
     ).fetchall()

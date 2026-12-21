@@ -47,11 +47,12 @@ def _jsonable(value: Any) -> Any:
     return str(value)
 
 
-def slugify(text: str, max_length: int = 50) -> str:
-    """Title as a part of a file name: lowercase letters without diacritics, digits and hyphens."""
+def slugify(text: str, max_length: int = 50, fallback: str = "save") -> str:
+    """Title as a part of a file name: lowercase letters without diacritics, digits and hyphens.
+    `fallback` when nothing is left. A slug never holds "--"."""
     ascii_text = unicodedata.normalize("NFKD", text.translate(SLUG_LETTERS)).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
-    return slug[:max_length].rstrip("-") or "save"
+    return slug[:max_length].rstrip("-") or fallback
 
 
 def to_markdown(record: dict[str, Any]) -> str:
@@ -144,8 +145,14 @@ def write_export(conn: psycopg.Connection, out: IO[bytes]) -> int:
             archive.writestr(f"markdown/{file_name}", to_markdown(record))
             save_files[record["id"]] = (record["title"] or "", file_name)
         archive.writestr("saves.json", json.dumps(records, ensure_ascii=False, indent=2))
+        # Different names can give the same slug (a name in Cyrillic or Japanese has no Latin letters at
+        # all), and a repeated file name would overwrite the earlier note when the ZIP is unpacked.
+        used: dict[str, int] = {}
         for topic in topic_rows:
-            archive.writestr(f"topics/{slugify(topic['name'])}.md", topic_to_markdown(topic, save_files))
+            slug = slugify(topic["name"], fallback="topic")
+            used[slug] = used.get(slug, 0) + 1
+            name = slug if used[slug] == 1 else f"{slug}--{used[slug]}"
+            archive.writestr(f"topics/{name}.md", topic_to_markdown(topic, save_files))
         archive.writestr("topics.json", json.dumps(topic_rows, ensure_ascii=False, indent=2))
     return len(records)
 
