@@ -68,8 +68,8 @@ Try it with demo data first: `docker compose exec api python -m app.demo_seed --
 
 ## Status
 
-v0.3, early. Tested live with Claude (Anthropic); the OpenAI-compatible adapter and local models are
-covered by tests only so far. ChatGPT is not supported yet: its connectors may require OAuth, which is
+v0.4, early. Tested live with Claude (Anthropic) and once with a local model in Ollama; the other
+OpenAI-compatible services are covered by tests only so far. ChatGPT is not supported yet: its connectors may require OAuth, which is
 planned ([details](docs/guides/mcp-clients.md#chatgpt)). Feedback and reports of what works are welcome via
 [issues](https://github.com/pawelmnowak1990-Now4czek/chilli/issues).
 
@@ -152,7 +152,7 @@ the screenshot or the link.
 | OpenAI | `openai` | empty | not yet |
 | OpenRouter | `openai` | `https://openrouter.ai/api/v1` | not yet |
 | Gemini (OpenAI-compatible endpoint) | `openai` | `https://generativelanguage.googleapis.com/v1beta/openai/` | not yet |
-| Ollama | `openai` | `http://host.docker.internal:11434/v1` | not yet |
+| Ollama | `openai` | `http://host.docker.internal:11434/v1` | once, `qwen2.5vl:7b`, without Docker ([notes](docs/dev/31-local-model-test.md)) |
 | LM Studio | `openai` | `http://host.docker.internal:1234/v1` | not yet |
 | vLLM | `openai` | your server's `/v1` address | not yet |
 

@@ -77,7 +77,7 @@ Read only:
 | `get_save(save_id)` | One save in full: text, URL, status, note and ratings for each project. |
 | `list_recent(days, status, limit)` | Saves from the last days, newest first. |
 | `list_projects(only_active)` | Your projects that saves are rated against, with their own sites and how many saves fit each. |
-| `top_saves(project, days, min_score, limit)` | The most useful saves by 1-10 score, overall or for one project. |
+| `top_saves(project, days, min_score, limit, include_own)` | The most useful saves by 1-10 score, overall or for one project. |
 | `from_archive(limit)` | Forgotten but useful saves from 2-8 weeks ago (score 7+, still `nowy`). |
 | `due_reminders(limit)` | Saves whose reminder date has come. |
 | `list_feeds()` | Subscribed RSS feeds with counts and the last fetch. |

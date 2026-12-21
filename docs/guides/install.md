@@ -43,7 +43,9 @@ The script needs no root. It asks:
 | API key | typed without echo; empty is fine for a local server without keys |
 | Server address | `openai` only: empty for OpenAI itself, otherwise e.g. `https://openrouter.ai/api/v1` |
 | Language | ISO code for titles, summaries, tags and rating reasons (`en`, `pl`, `de`...) |
-| Your name | optional; how the AI refers to you |
+| Your name | optional, one word; how the AI refers to you |
+| Time zone | an IANA name such as `Europe/Warsaw`; the default is this server's zone |
+| Nightly topic notes | `true` or `false` (default); see the [curator guide](curator.md) |
 
 It then:
 
@@ -176,6 +178,8 @@ release notes for anything you should add to `.env`).
 `/opt/chilli-backups` (change with `BACKUP_DIR`) and deletes backups older than 14 days (`BACKUP_KEEP_DAYS`).
 With `BACKUP_REMOTE=<user>@<host>:<folder>` in `.env` (and `BACKUP_SSH_PORT` if needed) it also mirrors
 the folder there with rsync over SSH; the server needs an SSH key accepted by the remote side.
+The files are readable only by the user who runs the script, because they hold all your saves and, with
+the X import on, the X access tokens.
 
 Daily at 3:15 from cron (as the user who runs docker; replace the path with your checkout):
 
@@ -206,18 +210,16 @@ Run inside the api container (`docker compose exec api python -m app.<name>`). W
 | --- | --- |
 | `app.rerate [--all] [--apply]` | rate saves against the projects (new ones, or all with `--all`) |
 | `app.reprocess [ids...] [--apply]` | process again links that were saved without content |
-| `app.refetch [--apply]` | fetch the page copy for links that have none |
-| `app.dedupe [--apply]` | find and merge duplicates in existing saves |
+| `app.refetch [--apply]` | fill in missing page copies: links from their own text, screenshots by fetching their page |
+| `app.dedupe [--apply]` | hide screenshots under the link of the same post, in existing saves |
+| `app.merge_duplicates [--apply]` | once, after upgrading from before 0.3.0: merge links and screenshots saved several times |
 | `app.curator [--groups \| --apply] [--max-topics N]` | group saves into topics and write topic notes; runs by itself nightly with `CURATOR_ENABLED=true` ([guide](curator.md)) |
 | `app.export` | the ZIP export above |
 
 Processing that failed is stored in the `error` column and not retried automatically (so a broken
-page does not cost money again and again). To retry one save, clear its error:
-
-```bash
-docker compose exec db psql -U chilli -d chilli -c "UPDATE saves SET error = NULL WHERE id = '<save-id>'"
-docker compose restart api
-```
+page does not cost money again and again). To retry: ask your assistant ("show failed saves and retry
+the first one": `list_failed_saves`, `retry_save`), save the same link again, or run
+`docker compose exec api python -m app.reprocess --apply <save-id>`.
 
 ## Memory
 
