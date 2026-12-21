@@ -147,8 +147,13 @@ def test_zrzut_wybiera_najlepszy_link(db_conn: psycopg.Connection) -> None:
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("https://x.com/a/status/1?s=12", "x.com/a/status/1"),
-        ("https://x.com/a/status/1?a=AIwe&s=12", "x.com/a/status/1"),
+        # A post on X is its number: the bookmarks import saves /i/status/1, the browser shows /a/status/1.
+        ("https://x.com/a/status/1?s=12", "x.com/status/1"),
+        ("https://x.com/a/status/1?a=AIwe&s=12", "x.com/status/1"),
+        ("https://x.com/i/status/1", "x.com/status/1"),
+        ("https://twitter.com/a?s=20", "x.com/a"),
+        # Outside X, ?t= and ?s= can be the content itself (a forum topic, a search).
+        ("https://forum.example.com/viewtopic.php?t=1", "forum.example.com/viewtopic.php?t=1"),
         ("https://www.linkedin.com/posts/x-1/?utm_source=share&rcm=AC", "linkedin.com/posts/x-1"),
         ("https://youtube.com/watch?v=B&si=xyz&v2=1", "youtube.com/watch?v=B&v2=1"),
         ("https://www.Example.com/post/", "example.com/post"),
@@ -221,3 +226,12 @@ def test_tekst_tylko_ze_zrzutu_znajduje_link(db_conn: psycopg.Connection) -> Non
     assert found[0] == str(link)
     assert str(shot) not in found
     assert str(other) in found  # the regular save is still in the results (at a lower rank)
+
+
+def test_forum_topics_that_differ_only_in_t_are_not_merged(db_conn: psycopg.Connection) -> None:
+    """The same full address merges a screenshot and a link whatever their dates, so ?t=1 and ?t=2
+    must not count as the same page."""
+    shot = insert(db_conn, "screenshot", "IPO post", minutes_ago=5000, url="https://forum.example.com/viewtopic.php?t=1")
+    link = insert(db_conn, "link", "Polityka", url="https://forum.example.com/viewtopic.php?t=2")
+    assert dedupe.link_duplicates(db_conn, link, fake_embed) == 0
+    assert duplicate_of(db_conn, shot) is None

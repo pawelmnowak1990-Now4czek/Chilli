@@ -108,3 +108,10 @@ def test_prog_z_konfiguracji(client: TestClient, db_conn: psycopg.Connection, mo
     assert client.post("/related", json={"url": None, "title": "t"}, headers=AUTH).json()["related"] == []
     monkeypatch.setattr(settings, "related_max_distance", 0.5)
     assert len(client.post("/related", json={"url": None, "title": "t"}, headers=AUTH).json()["related"]) == 1
+
+
+def test_post_from_x_bookmarks_is_recognised_on_its_page(db_conn: psycopg.Connection) -> None:
+    """The bookmarks import saves x.com/i/status/<id>; the browser shows x.com/<user>/status/<id>."""
+    insert(db_conn, "zakładka", unit(0), url="https://x.com/i/status/123")
+    result = related.find_related(db_conn, "https://x.com/someone/status/123", None, max_distance=0.15)
+    assert [r["title"] for r in result["already_saved"]] == ["zakładka"]

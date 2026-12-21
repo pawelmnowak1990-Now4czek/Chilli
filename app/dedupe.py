@@ -33,11 +33,12 @@ import math
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit
 from uuid import UUID
 
 import psycopg
 from psycopg.rows import dict_row
+
+from app.link_key import link_key
 
 log = logging.getLogger(__name__)
 
@@ -51,35 +52,20 @@ Embedder = Callable[[str], list[float]]
 _COLUMNS = "id, source_type, url, title, summary, created_at"
 
 
-# URL parameters that apps append when sharing and that do not change the content
-# (X: ?s=12&t=..., LinkedIn: utm_*, rcm, YouTube: si). Other parameters stay, because they are
-# sometimes part of the content address (e.g. youtube.com/watch?v=...).
-TRACKING_PARAMS = {"s", "t", "a", "si", "ref", "ref_src", "ref_url", "fbclid", "gclid", "igshid", "igsh",
-                   "rcm", "mc_cid", "mc_eid", "feature"}
-
-
 def normalize_url(url: str | None) -> str | None:
-    """URL reduced to a form in which the same post always looks the same.
+    """URL reduced to a form in which the same page always looks the same, for screenshots and the
+    browser extension. The rules are those of app/link_key.py, so a page counts as "the same" in one
+    way everywhere: an X post is its number (x.com/i/status/1 = x.com/someone/status/1), and only
+    parameters that never change the content are dropped. Two differences:
 
-    No tracking parameters (TRACKING_PARAMS, utm_*), no "#...", no www., no trailing "/",
-    twitter.com = x.com. A bare domain (no subpage) gives None: iOS provides it for every page
-    of a site, so it does not prove that it is the same post.
+    - A bare domain (no subpage) gives None: iOS provides it for every page of a site, so it does
+      not prove that it is the same post.
+    - twitter.com becomes x.com for profiles and lists too, not only for posts.
     """
-    if not url:
+    key = link_key(url)
+    if key is None or "/" not in key.split("?")[0]:
         return None
-    parts = urlsplit(url if "://" in url else f"https://{url}")
-    host = parts.netloc.lower().removeprefix("www.").removeprefix("mobile.")
-    if host == "twitter.com":
-        host = "x.com"
-    path = parts.path.rstrip("/")
-    if not path:
-        return None
-    params = sorted(
-        (key, value) for key, value in parse_qsl(parts.query)
-        if key.lower() not in TRACKING_PARAMS and not key.lower().startswith("utm_")
-    )
-    query = f"?{urlencode(params)}" if params else ""
-    return f"{host}{path}{query}"
+    return "x.com/" + key.removeprefix("twitter.com/") if key.startswith("twitter.com/") else key
 
 
 def cosine(a: list[float], b: list[float]) -> float:
