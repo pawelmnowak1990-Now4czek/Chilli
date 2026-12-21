@@ -280,6 +280,9 @@ def poll_one_in_own_connection(feed_id: int) -> None:
     with db.connect() as conn:
         try:
             poll_feed(conn, feed_id)
+        except FeedError as error:
+            # A feed that is down is ordinary (list_feeds shows it): one line, not a page of traceback.
+            log.warning("could not poll feed %s: %s", feed_id, error)
         except Exception:
             log.exception("failed to poll feed %s", feed_id)
 
