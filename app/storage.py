@@ -1,7 +1,7 @@
 """Saving uploaded images to the server disk.
 
-In step 2 we keep the original in the `incoming/` subdirectory. Step 4 (processing) will make a
-permanent smaller copy of it and delete the original, as decided in CLAUDE.md.
+The original waits in the `incoming/` subdirectory. Processing (app/processing.py) makes a
+permanent smaller copy of it and deletes the original.
 """
 
 from pathlib import Path

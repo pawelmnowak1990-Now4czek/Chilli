@@ -27,3 +27,14 @@ def test_maly_obraz_nie_jest_powiekszany(tmp_path: Path) -> None:
 
     with Image.open(target) as result:
         assert result.size == (300, 200)
+
+
+def test_a_photo_is_turned_upright(tmp_path: Path) -> None:
+    """Phones store photos sideways with a "rotate me" note (EXIF orientation); WebP copies lose the note."""
+    photo = Image.new("RGB", (100, 50))
+    exif = photo.getexif()
+    exif[0x0112] = 6  # orientation: turn 90 degrees clockwise
+    photo.save(tmp_path / "photo.jpg", exif=exif)
+    target = images.shrink_to_webp(tmp_path / "photo.jpg", tmp_path / "copy.webp")
+    with Image.open(target) as copy:
+        assert copy.size == (50, 100)
