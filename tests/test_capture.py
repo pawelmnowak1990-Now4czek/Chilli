@@ -288,3 +288,10 @@ def test_link_z_za_dlugim_tytulem_jest_przyciety(client: TestClient, db_conn: ps
     body = {"url": "https://example.com/a", "title": "T" * 600}
     assert client.post("/capture", json=body, headers=AUTH).status_code == 202
     assert db_conn.execute("SELECT length(title) FROM saves").fetchone() == (500,)
+
+
+def test_a_zero_character_does_not_lose_the_save(client: TestClient, db_conn: psycopg.Connection) -> None:
+    """Postgres text cannot hold the character U+0000, which copied text and broken pages sometimes contain."""
+    response = client.post("/capture", headers=AUTH, json={"text": "przed\u0000po", "title": "a\u0000b"})
+    assert response.status_code == 202
+    assert db_conn.execute("SELECT content_text, title FROM saves").fetchone() == ("przedpo", "ab")

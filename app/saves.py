@@ -11,6 +11,12 @@ from app.search import _jsonable
 from app.vision import SaveAnalysis
 
 
+def _storable(text: str | None) -> str | None:
+    """The text without U+0000: a Postgres text column refuses that character, and copied text or a
+    broken page sometimes contains it. Nothing readable is lost, and the save is not."""
+    return text.replace("\x00", "") if text else text
+
+
 def insert_capture(
     conn: psycopg.Connection,
     save_id: UUID,
@@ -40,7 +46,7 @@ def insert_capture(
         INSERT INTO saves (id, source_type, image_path, url, content_text, title, url_key, page_text)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (save_id, source_type, image_path, url, content_text, title, key, page_text),
+        (save_id, source_type, image_path, url, _storable(content_text), _storable(title), key, _storable(page_text)),
     )
 
 
@@ -78,7 +84,7 @@ def insert_link(
                     """UPDATE saves SET error = NULL,
                            page_text = coalesce(%s, page_text), title = coalesce(%s, title)
                        WHERE id = %s""",
-                    (page_text, title, save_id),
+                    (_storable(page_text), _storable(title), save_id),
                 )
                 return save_id, True
         save_id = uuid4()
@@ -206,13 +212,14 @@ def mark_processed(
         WHERE id = %s
         """,
         (
-            analysis.title, analysis.summary, analysis.kind, analysis.tags,
-            analysis.source_app, analysis.url, analysis.content_text,
-            vector_text, image_path, page_text, save_id,
+            _storable(analysis.title), _storable(analysis.summary), analysis.kind,
+            [_storable(tag) for tag in analysis.tags],
+            _storable(analysis.source_app), _storable(analysis.url), _storable(analysis.content_text),
+            vector_text, image_path, _storable(page_text), save_id,
         ),
     )
 
 
 def mark_error(conn: psycopg.Connection, save_id: UUID, message: str) -> None:
     """Records what went wrong, cut to 1000 characters so the row does not fill up."""
-    conn.execute("UPDATE saves SET error = %s WHERE id = %s", (message[:1000], save_id))
+    conn.execute("UPDATE saves SET error = %s WHERE id = %s", (_storable(message[:1000]), save_id))
