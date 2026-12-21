@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
         --no-start) START=0 ;;
         --non-interactive) INTERACTIVE=0 ;;
         --dir) shift; DIR="$1" ;;
-        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
         *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
     esac
     shift

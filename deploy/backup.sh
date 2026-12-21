@@ -28,15 +28,20 @@ BACKUP_REMOTE="${BACKUP_REMOTE:-$(env_value BACKUP_REMOTE)}"
 BACKUP_SSH_PORT="${BACKUP_SSH_PORT:-$(env_value BACKUP_SSH_PORT)}"
 BACKUP_SSH_PORT="${BACKUP_SSH_PORT:-22}"
 
+# Backups hold every save and the X access tokens: files readable only by the user who makes them (600).
+umask 077
+
 stamp="$(date +%Y-%m-%d-%H%M)"
 mkdir -p "$BACKUP_DIR"
 
 # Into a temporary file first: an interrupted backup does not pass for a complete one.
 db_file="$BACKUP_DIR/db-$stamp.dump"
+images_file="$BACKUP_DIR/images-$stamp.tar.gz"
+# A failed backup leaves no unfinished file behind (nothing else would ever delete it).
+trap 'rm -f "$db_file.part" "$images_file.part"' EXIT
 docker compose exec -T db pg_dump -U chilli -d chilli --format=custom > "$db_file.part"
 mv "$db_file.part" "$db_file"
 
-images_file="$BACKUP_DIR/images-$stamp.tar.gz"
 docker compose exec -T api tar -C /data -czf - images > "$images_file.part"
 mv "$images_file.part" "$images_file"
 
