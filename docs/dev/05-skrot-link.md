@@ -1,40 +1,45 @@
-# Krok 5: linki (Skrót w arkuszu udostępniania + pobieranie treści)
+# Step 5: links (a Shortcut in the share sheet + fetching the content)
 
-## Co robi serwer (app/fetch.py, app/link_analysis.py, app/processing.py)
+## What the server does (app/fetch.py, app/link_analysis.py, app/processing.py)
 
-- Link z udostępniania: pobranie treści -> Claude opisuje (tytuł, streszczenie, typ, tagi, serwis) -> embedding -> baza.
-  Pełny tekst (do 200 tys. znaków) trafia do `content_text`; do Claude idzie najwyżej 30 tys. znaków.
-- Zwykłe strony: HTML -> tekst artykułu przez `trafilatura` (bez menu i stopek).
-- Posty z X: `api.fxtwitter.com` (pełny tekst, także długich postów; adres posta trafia do tego serwisu),
-  a gdy nie działa, oficjalny oEmbed X (tylko początek długiego posta).
-- Zrzut z Action Button z adresem strony. Uwaga (sprawdzone 20.11.2026): iOS przez „Pobierz Adresy URL z ekranu" podaje
-  w Safari tylko domenę, nie adres podstrony; samej domeny serwer nie pobiera (zostaje tekst ze zrzutu). Dokładny link daje tylko udostępnianie.
-  Gdy przyjdzie pełny adres:
-  opis ze zrzutu, ale `content_text` = pełny tekst strony. Gdy pobranie się nie uda, zostaje tekst ze zrzutu.
-- Gdy link nie da się pobrać (404, blokada, brak tekstu), błąd trafia do `error` (ponawianie: docs/dev/04-przetwarzanie.md).
+- A shared link: fetch the content -> Claude describes it (title, summary, kind, tags, service) -> embedding -> database.
+  The full text (up to 200 thousand characters) goes to `content_text`; Claude gets at most 30 thousand characters.
+- Regular pages: HTML -> article text with `trafilatura` (no menus or footers).
+- Posts on X: `api.fxtwitter.com` (full text, long posts too; the post address goes to that service),
+  and when it does not work, X's official oEmbed (only the beginning of a long post).
+- A screenshot from the Action Button with a page address. Note (checked 20.11.2026): through "Get URLs from Screen"
+  iOS gives only the domain in Safari, not the address of the page; the server does not fetch a bare domain (the text
+  from the screenshot stays). Only sharing gives the exact link.
+  When a full address does come: the description is from the screenshot, but `content_text` = the full text of the page.
+  When the fetch fails, the text from the screenshot stays.
+- When a link cannot be fetched (404, a block, no text), the error goes to `error` (retrying: docs/dev/04-przetwarzanie.md).
 
-Sprawdzone na żywo z Maca 20.11.2026: post z X (8791 znaków przez fxtwitter) i artykuł support.claude.com (6925 znaków).
+Checked live from a Mac on 20.11.2026: a post on X (8791 characters through fxtwitter) and an article on
+support.claude.com (6925 characters).
 
-## Budowa Skrótu
+## Building the Shortcut
 
-1. Skróty → przytrzymaj „Chilli-zrzut" → Duplikuj → nazwa **Chilli: link** (nagłówek z tokenem przechodzi z kopią).
-2. Usuń blok „Zrób zrzut ekranu".
-3. Ikona (i) → włącz **Pokaż w arkuszu udostępniania**; w „Odbieraj … z Arkusza udostępniania" zaznacz **wszystkie typy**
-   (sam URL nie wystarcza dla X: Skrót dostawał puste wejście i serwer zwracał 422 `input is empty`),
-   a „Jeśli brak danych wejściowych" ustaw na **Zatrzymaj**.
-4. W „Pobierz zawartość URL": Treść żądania **JSON**, usuń pole `image`, dodaj pole typu **Tekst**: klucz `url`, wartość „Dane wejściowe skrótu".
-5. „Jeśli Zawartość URL (typ Tekst) zawiera przyjęty" i powiadomienie bez zmian.
+1. Shortcuts → long-press the screenshot Shortcut → Duplicate → name **Chilli: link** (the header with the token comes
+   along with the copy).
+2. Remove the "Take Screenshot" block.
+3. The (i) icon → turn on **Show in Share Sheet**; in "Receive … from Share Sheet" select **all types**
+   (URLs alone are not enough for X: the Shortcut got empty input and the server answered 422 `input is empty`),
+   and set "If there's no input" to **Stop**.
+4. In "Get Contents of URL": Request Body **JSON**, remove the `image` field, add a field of type **Text**: key `url`,
+   value "Shortcut Input".
+5. The If block and the notification stay unchanged.
 
-Test: Safari → Udostępnij → Chilli: link. Gdy Skrótu nie ma na liście: „Edytuj czynności" na dole arkusza.
+Test: Safari → Share → Chilli: link. When the Shortcut is not on the list: "Edit Actions" at the bottom of the sheet.
 
-## Sprawdzenie na serwerze
+## Checking on the server
 
 ```bash
 cd /opt/chilli
 docker compose exec db psql -U chilli -d chilli -c "SELECT created_at, source_type, url FROM saves WHERE source_type = 'link' ORDER BY created_at DESC LIMIT 3"
 ```
 
-W X udostępniaj przez „Udostępnij przez…" (systemowy arkusz). Serwer wyciąga pierwszy adres `https://…` także z tekstu z dopiskiem.
-Działa od 19.11.2026 22:36 UTC (link z X zapisany).
+In X share through "Share via…" (the system sheet). The server picks the first `https://…` address, also from text
+with extra words. It has worked since 19.11.2026 22:36 UTC (a link from X saved).
 
-Wdrożone 20.11.2026 07:10 UTC: trzy zaległe linki przetworzone (X 8791 znaków, Claude Help Center 6925, LinkedIn 648 - LinkedIn bez logowania pokazuje tylko część posta).
+Deployed 20.11.2026 07:10 UTC: three waiting links processed (X 8791 characters, Claude Help Center 6925, LinkedIn 648;
+without logging in LinkedIn shows only a part of the post).

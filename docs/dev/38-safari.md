@@ -33,7 +33,7 @@ API support was checked against MDN browser-compat-data: `tabs.captureVisibleTab
   file is Xcode's text format `safari/Chilli/Chilli.xcodeproj/project.xcproj`, readable and diffable.
   The converter named the extension `pawelnowak.chilli.Extension`; renamed to the decided
   `pawelnowak.chilli.extension` (project and `ViewController.swift`).
-- Team `63N6N6N8KZ` on all targets, automatic signing. Set by picking the team in Xcode: the
+- One developer team on all targets, automatic signing. Set by picking the team in Xcode: the
   command-line `xcodebuild` from an agent session cannot use the owner's Xcode account, so device
   builds and the first signing happen in the Xcode window (Cmd+B / Cmd+R).
 - macOS, tested by the owner against the real server: page, selection, link and screenshot saves
@@ -55,7 +55,8 @@ API support was checked against MDN browser-compat-data: `tabs.captureVisibleTab
   into `SettingsView.swift` (address, token, Save and test connection). Tested by the owner on
   iPhone: link from X, link from Safari, selected text, screenshot. Selected text shared from Safari
   has no page address (Safari passes only the text).
-- Owner's decision: native share extension now, not a Shortcut, because it is easier to set up for someone who is not technical.
+- Owner's decision: a native share extension now, not a Shortcut, because it is easier to set up for
+  someone who is not technical.
 
 - **One setup for app, Share sheet and Safari (iPhone, iPad):** `background.js` asks the app
   (`runtime.sendNativeMessage`, `{"type": "settings"}`) and copies the answer into

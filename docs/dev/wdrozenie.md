@@ -1,103 +1,99 @@
-# Wdrożenie na VPS (<server>)
+# Deployment on a VPS
 
-> Notatka historyczna z listopada 2026. Aktualna instrukcja: [install.md](../guides/install.md).
-> Dziś zmiany w `db/schema.sql` trafiają do bazy same przy starcie serwisu, a plik nginx
-> powstaje z `deploy/nginx/chilli.conf.template`.
+> A historical note from November 2026. The current instructions: [install.md](../guides/install.md).
+> Today changes in `db/schema.sql` reach the database by themselves when the service starts, and the nginx file is
+> made from `deploy/nginx/chilli.conf.template`.
 
-Jednorazowe przygotowanie serwera i pierwsze uruchomienie Chilli. Kolejność ma znaczenie.
-Drugiego pipeline'u ani istniejących stron nginx nie ruszamy.
+Preparing a server once and starting Chilli for the first time. The order matters.
+Other services and nginx sites on the same server are not touched.
 
-Stan: przewodnik napisany bez dostępu do serwera. nginx i docker compose nie były testowane
-na żywo (na Macu nie ma ani Dockera, ani nginx). Każdy krok ma polecenie sprawdzające, puść je.
+State: the guide was written without access to the server. nginx and docker compose were not tested live (the Mac has
+neither Docker nor nginx). Every step has a command that checks it; run them.
 
-## 1. Restart serwera
+## 1. Restart the server
 
-System zgłasza „System restart required". Zrób to, gdy drugi pipeline nie pracuje.
+The system reports "System restart required". Do it when nothing else on the server is working.
 
 ```bash
-docker ps                        # upewnij się, że nic ważnego nie liczy się teraz
+docker ps                        # make sure nothing important is running right now
 sudo reboot
 ```
 
-Po restarcie: `docker ps` powinien pokazać, że kontenery drugiego pipeline'u wstały same
-(mają `restart: unless-stopped` albo `always`; jeśli nie, uruchom je tak jak zwykle).
+After the restart `docker ps` should show that the other containers came up by themselves
+(they have `restart: unless-stopped` or `always`; if not, start them as usual).
 
-## 2. Swap 2 GB
+## 2. 2 GB of swap
 
-Serwer ma ok. 2,5 GB wolnego RAM i zero swapu. Model embeddingów w kroku 4 przy starcie
-chwilowo zjada sporo pamięci, a bez swapu kernel zabija wtedy losowy proces (może trafić w inną usługę).
+The server has about 2.5 GB of free RAM and no swap. The embedding model in step 4 takes a lot of memory for a moment at
+startup, and without swap the kernel then kills some process, possibly one of another service.
 
 ```bash
 sudo fallocate -l 2G /swapfile
 sudo chmod 600 /swapfile
 sudo mkswap /swapfile
 sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab     # żeby swap przetrwał restart
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab     # so that the swap survives a restart
 echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf
 sudo sysctl --system
 ```
 
-Sprawdzenie: `free -h` pokazuje `Swap: 2.0Gi`. `swappiness=10` znaczy: używaj swapu dopiero w potrzebie,
-nie przerzucaj tam aktywnych danych bazy.
+Check: `free -h` shows `Swap: 2.0Gi`. `swappiness=10` means: use swap only when needed, do not move active database data there.
 
-## 3. Rekord DNS
+## 3. The DNS record
 
-U dostawcy domeny `example.com`: rekord typu **A**, nazwa `chilli`, wartość = publiczny IPv4 serwera
-(ten sam co dla istniejącej strony). Jeśli ona ma też rekord AAAA, dodaj analogiczny AAAA dla `chilli`.
+At the provider of the domain `example.com`: a record of type **A**, name `chilli`, value = the server's public IPv4 address.
+If your other sites there also have an AAAA record, add one for `chilli` too.
 
-Sprawdzenie (z dowolnego komputera, może potrwać kilka minut):
+Check (from any computer, it can take a few minutes):
 
 ```bash
 dig +short chilli.example.com
-dig +short other-site.example.com      # powinien być ten sam adres
 ```
 
-## 4. Kod na serwerze
+## 4. The code on the server
 
-Repo jest prywatne, więc serwer potrzebuje dostępu do odczytu. Najprościej klucz tylko do odczytu (deploy key):
+The repository was private then, so the server needed read access. The simplest way is a read-only key (a deploy key):
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/chilli_deploy -N ""
 cat ~/.ssh/chilli_deploy.pub
 ```
 
-Treść klucza publicznego wklej w GitHub: repo Chilli → Settings → Deploy keys → Add deploy key (bez „Allow write access").
-Potem:
+Paste the public key on GitHub: the repository → Settings → Deploy keys → Add deploy key (without "Allow write access").
+Then:
 
 ```bash
 sudo mkdir -p /opt/chilli && sudo chown "$USER" /opt/chilli
 GIT_SSH_COMMAND="ssh -i ~/.ssh/chilli_deploy" git clone git@github.com:<owner>/chilli.git /opt/chilli
 cd /opt/chilli
-git config core.sshCommand "ssh -i ~/.ssh/chilli_deploy"      # kolejne `git pull` użyją tego klucza
+git config core.sshCommand "ssh -i ~/.ssh/chilli_deploy"      # later `git pull` uses this key
 ```
 
-## 5. Plik .env
+## 5. The .env file
 
 ```bash
 cd /opt/chilli
 cp .env.example .env
 chmod 600 .env
-openssl rand -hex 32      # wynik do CAPTURE_TOKEN
-openssl rand -hex 32      # wynik do MCP_SECRET
-openssl rand -hex 24      # wynik do POSTGRES_PASSWORD
+openssl rand -hex 32      # the result goes to CAPTURE_TOKEN
+openssl rand -hex 32      # the result goes to MCP_SECRET
+openssl rand -hex 24      # the result goes to POSTGRES_PASSWORD
 nano .env
 ```
 
-Ustaw `ENV=prod`. `ANTHROPIC_API_KEY` i `VISION_MODEL` są potrzebne dopiero od kroku 4, mogą na razie zostać puste.
-`CAPTURE_TOKEN` zapisz też w menedżerze haseł, przyda się do Skrótu na iPhonie.
+Set `ENV=prod`. `ANTHROPIC_API_KEY` and `VISION_MODEL` are needed only from step 4 of the build log, they can stay empty for now.
+Store `CAPTURE_TOKEN` in a password manager too, the iPhone Shortcut needs it.
 
-Uwaga: `POSTGRES_PASSWORD` jest wczytywane tylko przy pierwszym utworzeniu bazy. Późniejsza zmiana w `.env`
-nie zmienia hasła w istniejącej bazie (trzeba by zrobić `ALTER USER` w psql).
+Note: `POSTGRES_PASSWORD` is read only when the database is created. Changing it later in `.env` does not change the password in
+an existing database (that takes an `ALTER USER` in psql).
 
-## 6. Start kontenerów
+## 6. Starting the containers
 
-Najpierw sprawdź, czy port 8000 jest wolny (drugi pipeline mógłby go używać):
+First check whether port 8000 is free (another service could be using it):
 
 ```bash
-sudo ss -ltnp | grep ':8000' || echo "port 8000 wolny"
+sudo ss -ltnp | grep ':8000' || echo "port 8000 is free"
 ```
-
-Jeśli zajęty, daj znać, zmienimy port w `docker-compose.yml` i w nginx.
 
 ```bash
 cd /opt/chilli
@@ -106,45 +102,45 @@ docker compose ps                         # db: healthy, api: running
 curl -s http://127.0.0.1:8000/health      # {"status":"ok","env":"prod","db":"ok"}
 ```
 
-Projekt nazywa się `chilli` (od nazwy katalogu), więc kontenery i wolumeny nie zderzą się z drugim pipeline'em.
+The project is called `chilli` (after the folder), so its containers and volumes do not collide with those of other projects.
 
-## 7. nginx i certyfikat
+## 7. nginx and the certificate
 
 ```bash
 cd /opt/chilli
 sudo cp deploy/nginx/chilli.conf /etc/nginx/sites-available/chilli
 sudo ln -s /etc/nginx/sites-available/chilli /etc/nginx/sites-enabled/chilli
-sudo nginx -t                    # musi być "syntax is ok" i "test is successful"
+sudo nginx -t                    # must be "syntax is ok" and "test is successful"
 sudo systemctl reload nginx
 curl -s http://chilli.example.com/health
 ```
 
-Dopiero gdy działa po http (DNS już wskazuje serwer), certyfikat:
+Only when it works over http (DNS already points at the server), the certificate:
 
 ```bash
 sudo certbot --nginx -d chilli.example.com
 ```
 
-Certbot dopisze do `/etc/nginx/sites-available/chilli` część z portem 443 i przekierowanie z http.
-Odnawianie jest już skonfigurowane dla istniejącej strony (timer certbota), obejmie też nowy certyfikat.
+Certbot adds the part with port 443 and the redirect from http to `/etc/nginx/sites-available/chilli`.
+Certbot's timer renews the new certificate as well.
 
-Sprawdzenie:
+Check:
 
 ```bash
 curl -s https://chilli.example.com/health
 sudo certbot renew --dry-run
 ```
 
-Do zrobienia przy kroku 6 (serwer MCP), żeby sekretny adres nie trafił do logów w dwóch miejscach,
-których ta konfiguracja jeszcze nie łapie:
+To do with step 6 of the build log (the MCP server), so that the secret address does not reach the logs in two places this
+configuration does not catch yet:
 
-- blok `server` na porcie 80 dopisany przez certbota (przekierowanie na https) loguje zapytania, więc wejście
-  na `http://.../mcp/<sekret>` zostawi ślad; trzeba tam dodać `access_log off;` albo osobne `location /mcp`,
-- uvicorn wypisuje ścieżkę każdego żądania do `docker compose logs api`; trzeba wyciąć `/mcp` z jego logu dostępu.
+- the `server` block on port 80 added by certbot (the redirect to https) logs requests, so opening `http://.../mcp/<secret>`
+  leaves a trace; it needs `access_log off;` or its own `location /mcp`,
+- uvicorn writes the path of every request to `docker compose logs api`; `/mcp` has to be cut out of its access log.
 
-Gdyby `nginx -t` padł: `sudo rm /etc/nginx/sites-enabled/chilli && sudo systemctl reload nginx` przywraca stan sprzed zmian.
+If `nginx -t` fails: `sudo rm /etc/nginx/sites-enabled/chilli && sudo systemctl reload nginx` brings back the state from before.
 
-## Aktualizacja po zmianach w kodzie
+## Updating after changes in the code
 
 ```bash
 cd /opt/chilli
@@ -152,8 +148,6 @@ git pull
 docker compose up -d --build
 ```
 
-Zmiany w `db/schema.sql` nie zadziałają same na istniejącej bazie (patrz `docs/dev/01-baza.md`).
+## Memory use
 
-## Zużycie pamięci
-
-Budżet Chilli to ok. 1-1,5 GB. Podgląd: `docker stats --no-stream`.
+Chilli's budget is about 1-1.5 GB. To look: `docker stats --no-stream`.

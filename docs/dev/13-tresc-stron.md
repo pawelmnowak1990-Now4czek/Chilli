@@ -1,62 +1,61 @@
-# Treść stron: lepsze wyciąganie i kopia strony przy każdym zapisie
+# Page content: better extraction and a copy of the page with every save
 
-Prośba (24.11.2026, pomysły z analizy Karakeep): sprawdzić, czy da się lepiej wyciągać treść
-artykułów (Karakeep używa Defuddle), i pilnować, żeby pełny tekst strony zawsze trafiał do bazy.
+The request (24.11.2026, ideas from an analysis of Karakeep): check whether article text can be extracted better (Karakeep
+uses Defuddle), and make sure that the full text of a page always reaches the database.
 
-## Porównanie ekstraktorów
+## Comparing the extractors
 
-16 adresów, z czego 14 dało się pobrać (spidersweb: 404, Hacker News: 419): wszystkie nie-X adresy
-z bazy na serwerze plus typowe artykuły (blogi, Medium, dokumentacja, polskie portale). HTML pobrany
-raz z Maca, liczone słowa po zamianie na tekst. Defuddle w Pythonie to
-`pydefuddle` 0.1.0 (jedno wydanie, kwiecień 2026); oryginał jest w JavaScripcie, a Node w obrazie
-to kolejne setki MB, więc odpadł z góry.
+16 addresses, 14 of which could be fetched (spidersweb: 404, Hacker News: 419): all non-X addresses from the database on the
+server plus typical articles (blogs, Medium, documentation, Polish portals). The HTML was fetched once from a Mac, words
+counted after converting to text. Defuddle in Python is `pydefuddle` 0.1.0 (one release, April 2026); the original is in
+JavaScript, and Node in the image means a few hundred MB more, so it was ruled out from the start.
 
-| Strona | trafilatura (Markdown) | pydefuddle |
+| Page | trafilatura (Markdown) | pydefuddle |
 | --- | --- | --- |
-| LinkedIn, post | 390 | 70 |
-| pracuj.pl, oferta | 571 | 731 (dodatkowo: baner regulaminu, „przejdź do…”) |
-| support.claude.com, artykuł | 1139 | 1208 |
+| LinkedIn, a post | 390 | 70 |
+| pracuj.pl, a job offer | 571 | 731 (extra: a terms banner, "go to…") |
+| support.claude.com, an article | 1139 | 1208 |
 | academy.claude.com | 222 | 0 |
 | paulgraham.com | 12298 | 12316 |
 | martinfowler.com | 6479 | 6783 |
-| simonwillison.net | 904 | 1174 (dodatkowo: lista wpisów z serii, stopka) |
-| anthropic.com, artykuł | 2716 | 2751 |
+| simonwillison.net | 904 | 1174 (extra: a list of posts in the series, the footer) |
+| anthropic.com, an article | 2716 | 2751 |
 | Medium | 2215 | 2263 |
 | bankier.pl | 967 | 1000 |
 | blog.cloudflare.com | 2591 | 2598 |
-| stripe.com, blog | 2369 | 2399 |
+| stripe.com, the blog | 2369 | 2399 |
 
-Wniosek: trafilatura zostaje. pydefuddle na dwóch stronach nie dał nic albo prawie nic, a nadwyżka
-słów na pozostałych to głównie menu, banery i listy wpisów. readability-lxml wypadł gorzej od obu.
+Conclusion: trafilatura stays. On two pages pydefuddle gave nothing or almost nothing, and the extra words on the others are
+mostly menus, banners and lists of posts. readability-lxml did worse than both.
 
-Krótkie zapisy na serwerze nie wynikają z ekstraktora: LinkedIn z Maca daje 3061 znaków (post
-z komentarzami), a pobrany z serwera 648 (sam post), bo serwis pokazuje adresowi VPS inną stronę.
-pracuj.pl z serwera zaczyna się od komunikatu „nie wspieramy Twojej przeglądarki”; to też
-odpowiedź serwisu, nie błąd wyciągania.
+Short saves on the server do not come from the extractor: LinkedIn from a Mac gives 3061 characters (the post with comments),
+and fetched from the server 648 (the post alone), because the service shows a different page to a VPS address.
+pracuj.pl from the server starts with the message "we do not support your browser"; that too is the answer of the service, not
+an extraction error.
 
-## Co się zmieniło
+## What changed
 
-- `app/fetch.py`: tekst artykułu wyciągany jako Markdown (`output_format="markdown"`), więc zostają
-  śródtytuły (`##`), punkty listy i tabele, a akapity są rozdzielone pustą linią. trafilatura
-  w Markdownie wstawia ukośnik przed `_`, `*`, `[`, `]` i `#` (`ROW\_NUMBER`); usuwamy go, żeby nazwy
-  z SQL i kodu dało się wyszukać. Fragmentów kodu w backtickach nie ruszamy (tam `\d+\.` to treść).
-- `db/schema.sql` (dopisane): `saves.page_text`, kopia tego, co serwer pobrał spod adresu zapisu.
-  - link: ta sama treść co `content_text`,
-  - zrzut z pełnym adresem: zawsze, także gdy strona dała tylko skrawek albo opis z meta
-    (wtedy `content_text` zostaje z odczytu zrzutu, a skrawek trafia tylko do `page_text`),
-  - ponowne przetworzenie, przy którym strona nie odpowiedziała, nie kasuje starej kopii.
-  - zaznaczony tekst z przeglądarki: strony dalej nie pobieramy (zapisany ma być fragment).
-- `get_save` w MCP zwraca `page_text`, gdy różni się od `content_text`.
-- `app/refetch.py`: uzupełnienie kopii dla starych zapisów (linki: kopia w bazie bez sieci,
-  zrzuty z adresem: jedno pobranie strony, bez Claude).
+- `app/fetch.py`: article text is extracted as Markdown (`output_format="markdown"`), so subheadings (`##`), list items and
+  tables stay, and paragraphs are separated by a blank line. In Markdown trafilatura puts a backslash before `_`, `*`, `[`,
+  `]` and `#` (`ROW\_NUMBER`); we remove it, so that names from SQL and code can be searched. Code fragments in backticks are
+  left alone (there `\d+\.` is content).
+- `db/schema.sql` (added): `saves.page_text`, a copy of what the server fetched from the save's address.
+  - a link: the same content as `content_text`,
+  - a screenshot with a full address: always, also when the page gave only a scrap or the description from meta (then
+    `content_text` keeps the reading of the screenshot, and the scrap goes only to `page_text`),
+  - processing again when the page did not answer does not delete the old copy.
+  - selected text from the browser: we still do not fetch the page (the fragment is what should be saved).
+- `get_save` over MCP returns `page_text` when it differs from `content_text`.
+- `app/refetch.py`: filling in the copies for old saves (links: a copy inside the database without the network, screenshots
+  with an address: one fetch of the page, without Claude).
 
-Po wdrożeniu:
+After the deployment:
 
 ```
 cd /opt/chilli
-docker compose exec api python -m app.refetch           # podgląd
+docker compose exec api python -m app.refetch           # preview
 docker compose exec api python -m app.refetch --apply
 ```
 
-Niezrobione: archiwum HTML i zrzuty całych stron (Karakeep stawia do tego Chrome'a, za ciężkie
-na ten VPS). Stare linki zostają w starym formacie tekstu, dopóki nie przejdą `app.reprocess`.
+Not done: an HTML archive and screenshots of whole pages (Karakeep runs Chrome for that, too heavy for this VPS). Old links
+stay in the old text format until they go through `app.reprocess`.

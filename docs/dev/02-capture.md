@@ -1,57 +1,58 @@
-# Krok 2: POST /capture
+# Step 2: POST /capture
 
-Co powstało:
+What was built:
 
-- `app/capture.py`: endpoint `POST /capture`. Dwa kształty żądania pod jednym adresem:
-  - formularz multipart z polem `image` (zrzut ekranu) -> wiersz z `source_type = 'screenshot'`,
-  - JSON `{"url": "https://..."}` (link z arkusza udostępniania) -> `source_type = 'link'`.
-- `app/auth.py`: token w nagłówku `Authorization: Bearer <CAPTURE_TOKEN>`, porównanie w stałym czasie.
-  Pusty `CAPTURE_TOKEN` w `.env` = serwis odrzuca wszystko (503), zamiast wpuszczać każdego.
-- `app/storage.py`: obraz ląduje w `/data/images/incoming/<id>.<rozszerzenie>` (wolumen `images`).
-  Nazwa pliku to id wiersza, nazwa od klienta nie trafia na dysk.
-- `app/saves.py`: jawny `INSERT` do `saves`.
-- Nowe ustawienie `MAX_UPLOAD_MB` (domyślnie 15). nginx przepuszcza do 25 MB.
+- `app/capture.py`: the endpoint `POST /capture`. Two request shapes under one address:
+  - a multipart form with an `image` field (a screenshot) -> a row with `source_type = 'screenshot'`,
+  - JSON `{"url": "https://..."}` (a link from the share sheet) -> `source_type = 'link'`.
+- `app/auth.py`: a token in the header `Authorization: Bearer <CAPTURE_TOKEN>`, compared in constant time.
+  An empty `CAPTURE_TOKEN` in `.env` = the service rejects everything (503) instead of letting everyone in.
+- `app/storage.py`: the image lands in `/data/images/incoming/<id>.<extension>` (the `images` volume).
+  The file name is the row id; the name given by the client never reaches the disk.
+- `app/saves.py`: an explicit `INSERT` into `saves`.
+- New setting `MAX_UPLOAD_MB` (default 15). nginx lets through up to 25 MB.
 
-Odpowiedź przychodzi od razu: `202 {"id": "...", "status": "przyjęty"}`. Nic nie jest jeszcze
-analizowane, wiersz ma `processed_at = NULL`. Odczyt treści przez Claude i pomniejszenie obrazu
-(z usunięciem oryginału z `incoming/`) to krok 4.
+The answer comes at once: `202 {"id": "...", "status": "przyjęty"}` ("accepted"; the word is `accepted`
+since version 0.1). Nothing is analysed yet, the row has `processed_at = NULL`. Reading the content with
+Claude and shrinking the image (with the original deleted from `incoming/`) is step 4.
 
-Kody błędów: 401 brak lub zły token, 413 obraz za duży, 415 to nie obraz albo zły typ treści,
-422 brak pola `image`/`url` albo niepoprawny adres, 503 brak tokenu w konfiguracji.
+Error codes: 401 missing or wrong token, 413 image too large, 415 not an image or a wrong content type,
+422 missing `image`/`url` field or an invalid address, 503 no token in the configuration.
 
-## Na serwerze
+## On the server
 
-Po aktualizacji kodu (`git pull && docker compose up -d --build`):
+After updating the code (`git pull && docker compose up -d --build`):
 
 ```bash
 cd /opt/chilli
 TOKEN=$(grep '^CAPTURE_TOKEN=' .env | cut -d= -f2)
 
-# link
+# a link
 curl -s -X POST https://chilli.example.com/capture \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"url": "https://example.com"}'
 
-# obraz (dowolny PNG z serwera albo wgrany przez scp)
+# an image (any PNG from the server, or one uploaded with scp)
 curl -s -X POST https://chilli.example.com/capture \
-  -H "Authorization: Bearer $TOKEN" -F "image=@/sciezka/do/zrzut.png"
+  -H "Authorization: Bearer $TOKEN" -F "image=@/path/to/screenshot.png"
 
-# bez tokenu ma być 401
+# without a token it should be 401
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://chilli.example.com/capture \
   -H "Content-Type: application/json" -d '{"url": "https://example.com"}'
 
-# co jest w bazie
+# what is in the database
 docker compose exec db psql -U chilli -d chilli \
   -c "SELECT id, created_at, source_type, url, image_path, processed_at FROM saves ORDER BY created_at DESC LIMIT 5"
 ```
 
-Token czytamy z `.env` do zmiennej, żeby nie wpisywać go ręcznie i nie zostawiać w historii powłoki.
-Po testach możesz usunąć testowe wiersze: `DELETE FROM saves WHERE url = 'https://example.com/';`
-(z ukośnikiem na końcu: walidacja adresu dopisuje go do samej domeny).
-(pliki z `incoming/` po testowych obrazach usuń ręcznie: `docker compose exec api ls /data/images/incoming`).
+The token is read from `.env` into a variable, so that it is not typed by hand or left in the shell history.
+After the tests you can delete the test rows: `DELETE FROM saves WHERE url = 'https://example.com/';`
+(with a slash at the end: the address validation adds it to a bare domain).
+Files in `incoming/` left by test images are removed by hand: `docker compose exec api ls /data/images/incoming`.
 
-## Czego testy nie sprawdziły
+## What the tests did not check
 
-- Prawdziwego Skrótu z iPhone'a (krok 3): jaki dokładnie `Content-Type` wysyła dla zrzutu.
-  Serwis rozpoznaje PNG i JPEG także po bajtach, gdyby Skrót wysłał ogólne `application/octet-stream`.
-- Działania za nginx i na Dockerze (na Macu nie ma ani jednego, ani drugiego).
+- A real Shortcut on an iPhone (step 3): which `Content-Type` exactly it sends for a screenshot.
+  The service also recognises PNG and JPEG by their bytes, in case the Shortcut sends the generic
+  `application/octet-stream`.
+- Running behind nginx and in Docker (the Mac has neither).

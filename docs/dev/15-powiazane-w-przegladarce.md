@@ -1,43 +1,42 @@
-# „Masz już coś o tym" w rozszerzeniu przeglądarki
+# "You already have something on this" in the browser extension
 
-Prośba (24.11.2026, pomysł z Recall „Augmented Browsing"): rozszerzenie w Dia pokazuje 1–3 zapisy
-powiązane z otwartą stroną, żeby zapis wracał we właściwym momencie, a nie raz dziennie.
+The request (24.11.2026, an idea from Recall's "Augmented Browsing"): the extension shows 1-3 saves related to the open page,
+so that a save comes back at the right moment and not once a day.
 
-Co powstało:
+What was built:
 
-- `POST /related` (`app/related.py`), ten sam token co `/capture`. Treść: `{"url": ..., "title": ...}`.
-  Odpowiedź:
-  - `already_saved`: zapisy tej samej strony (adres po normalizacji z `app/dedupe.py`),
-  - `related`: do 3 zapisów bliskich znaczeniem do tytułu strony, bez archiwum i schowanych duplikatów.
-  Tylko id, tytuł, adres, data i typ, bez streszczeń i treści: token z rozszerzenia był do tej pory
-  tylko do zapisu, a teraz pozwala też poznać tytuły zapisów.
-- Próg `RELATED_MAX_DISTANCE` (domyślnie 0,15) w `.env`. Dobrany na 29 zapisach z serwera: tytuł zapisu
-  jako zapytanie do embeddingów wszystkich zapisów. Pary o tym samym temacie (SEO z SEO, dwa teksty
-  o Anthropic) wychodziły 0,07–0,13, a losowe pary zapisów mają medianę 0,19 i 25. percentyl 0,17.
-  Przy 0,15 odpadają luźne skojarzenia typu „ściąga z data science" → „taktyki SEO" (0,164).
-  Druga próba z prawdziwymi tytułami stron (`<title>`, z dopiskami typu „| Claude Help Center"):
-  strony zapisane w Chilli wychodziły 0,06–0,135 od własnego zapisu, a 8 stron spoza bazy miało
-  najbliższy zapis w odległości 0,135–0,215. Pod progiem znalazł się tylko artykuł Anthropic
-  o agentach (najbliżej: Claude Academy 0,135, ścieżka FDE 0,146), co ma sens. Gdy podpowiedzi
-  będzie za mało, podnieść do 0,17; gdy za dużo przypadkowych, zejść do 0,13.
-- Rozszerzenie 0.2.0 (`extension/`):
-  - po wejściu na stronę i przełączeniu karty pyta `/related` (wyniki pamięta 10 minut na adres);
-    na stronach typu X i LinkedIn reaguje też na zmianę adresu bez przeładowania i późny tytuł,
-    a odpowiedź dla strony, z której już wyszedłeś, jest pomijana,
-  - czerwony `!` po błędzie zapisu zostaje do przejścia na inną stronę (podpowiedź go nie zakrywa),
-  - pomarańczowa liczba na ikonie = ile powiązanych, niebieska kropka = ta strona już jest w Chilli,
-    tytuły w podpowiedzi po najechaniu na ikonę,
-  - lista z linkami: menu pod prawym przyciskiem „Powiązane zapisy w Chilli" albo Alt+Shift+R,
-  - kliknięcie ikony dalej zapisuje jednym ruchem (bez okienka),
-  - w opcjach można to wyłączyć; karty incognito i adres własnego serwera są pomijane.
-  - nowe uprawnienie `tabs` (adres i tytuł karty bez klikania w rozszerzenie).
+- `POST /related` (`app/related.py`), the same token as `/capture`. Body: `{"url": ..., "title": ...}`.
+  The answer:
+  - `already_saved`: saves of the same page (the address after normalization from `app/dedupe.py`),
+  - `related`: up to 3 saves close in meaning to the page title, without the archive and hidden duplicates.
+  Only the id, title, address, date and kind, no summaries or content: until now the token in the extension was only for
+  saving, and now it also allows learning the titles of saves.
+- The threshold `RELATED_MAX_DISTANCE` (default 0.15) in `.env`. Chosen on 29 saves from the server: the title of a save as a
+  query against the embeddings of all saves. Pairs on the same topic (SEO with SEO, two texts about Anthropic) came out at
+  0.07-0.13, while random pairs of saves have a median of 0.19 and a 25th percentile of 0.17.
+  At 0.15 loose associations such as "a data science cheat sheet" → "SEO tactics" (0.164) drop out.
+  A second trial with real page titles (`<title>`, with endings such as "| Claude Help Center"): pages saved in Chilli came
+  out 0.06-0.135 from their own save, and 8 pages from outside the database had the nearest save at a distance of
+  0.135-0.215. Only an Anthropic article about agents fell under the threshold (nearest: Claude Academy 0.135), which makes
+  sense. When there are too few hints, raise it to 0.17; when there are too many accidental ones, go down to 0.13.
+- Extension 0.2.0 (`extension/`):
+  - after opening a page and switching a tab it asks `/related` (it remembers results for 10 minutes per address);
+    on sites like X and LinkedIn it also reacts to a change of address without a reload and to a late title, and an answer
+    for a page you have already left is skipped,
+  - the red `!` after a save error stays until you go to another page (a hint does not cover it),
+  - an orange number on the icon = how many related saves, a blue dot = this page is already in Chilli, titles in the tooltip
+    on the icon,
+  - a list with links: the right-click menu "Related saves in Chilli" or Alt+Shift+R,
+  - clicking the icon still saves in one move (no popup),
+  - it can be turned off in the options; incognito tabs and the address of your own server are skipped.
+  - a new permission `tabs` (the address and title of a tab without clicking the extension).
 
-Prywatność: adres i tytuł każdej odwiedzanej strony idą na własny serwer Chilli (w treści żądania,
-więc nie trafiają do logu nginx). Nigdzie dalej. Embedding liczy lokalny model na serwerze.
+Privacy: the address and title of every visited page go to your own Chilli server (in the request body, so they do not reach
+the nginx log). Nowhere else. The embedding is computed by the local model on the server.
 
-Aktualizacja w Dia po wdrożeniu serwera: `git pull` w `~/projects/Chilli`, potem w `dia://extensions`
-strzałka odświeżania przy Chilli. Dia zapyta o nowe uprawnienie (dostęp do kart).
+Updating after the server is deployed: `git pull` in the checkout, then the reload arrow next to Chilli on the browser's
+extensions page. The browser asks for the new permission (access to tabs).
 
-Sprawdzone automatycznie: rozszerzenie w Chromium z Playwrighta i atrapą serwera (liczba na ikonie,
-podpowiedź, lista z linkami, wyłączenie w opcjach, strona zmieniająca adres przez pushState,
-czerwony `!` po przełączeniu kart). Nie sprawdzone: Dia i prawdziwe strony.
+Checked automatically: the extension in Chromium with Playwright and a fake server (the number on the icon, the tooltip, the
+list with links, turning it off in the options, a page changing its address with pushState, the red `!` after switching
+tabs). Not checked: other browsers and real pages.

@@ -1,21 +1,26 @@
-# Krok 6: serwer MCP
+# Step 6: the MCP server
 
-Co powstało:
+> The secret in the address, described here, is the old way. Today clients send it in a header:
+> [mcp-clients.md](../guides/mcp-clients.md).
 
-- `app/mcp_server.py`: serwer MCP (SDK `mcp` 2.x, transport Streamable HTTP, bez sesji) pod adresem
-  `https://chilli.example.com/mcp/<MCP_SECRET>`. Bez `MCP_SECRET` w `.env` serwer MCP nie jest wystawiany wcale.
-- Narzędzia:
-  - `search_saves(query, limit, status)`: wyszukiwanie hybrydowe (pełnotekstowe + po znaczeniu, Reciprocal Rank Fusion),
-  - `get_save(save_id)`: pełny zapis z całym tekstem,
-  - `list_recent(days, status, limit)`: ostatnie zapisy (do podsumowania tygodnia),
-  - `set_status(save_id, status, note)`: `nowy` / `przejrzany` / `wykorzystany` / `archiwum` + notatka.
-- `app/search.py`: jawny SQL tych zapytań.
-- Sekret poza logami: nginx ma `access_log off` dla `/mcp`, a uvicorn loguje `/mcp/***` (filtr w `app/main.py`).
-- Ochrona przed DNS rebinding: serwer MCP odpowiada tylko na nagłówek Host `chilli.example.com` (i localhost).
+What was built:
 
-Sprawdzone lokalnie 20.11.2026: initialize, `list_recent`, `search_saves` z prawdziwym modelem embeddingów, 404 dla złego sekretu, brak sekretu w logu.
+- `app/mcp_server.py`: an MCP server (SDK `mcp` 2.x, Streamable HTTP transport, no sessions) at
+  `https://chilli.example.com/mcp/<MCP_SECRET>`. Without `MCP_SECRET` in `.env` the MCP server is not exposed at all.
+- Tools:
+  - `search_saves(query, limit, status)`: hybrid search (full-text + by meaning, Reciprocal Rank Fusion),
+  - `get_save(save_id)`: the full save with the whole text,
+  - `list_recent(days, status, limit)`: the latest saves (for the weekly summary),
+  - `set_status(save_id, status, note)`: `nowy` / `przejrzany` / `wykorzystany` / `archiwum` + a note.
+- `app/search.py`: the explicit SQL of these queries.
+- The secret stays out of the logs: nginx has `access_log off` for `/mcp`, and uvicorn logs `/mcp/***` (a filter in
+  `app/main.py`).
+- Protection against DNS rebinding: the MCP server answers only to the Host header `chilli.example.com` (and localhost).
 
-## Na serwerze
+Checked locally on 20.11.2026: initialize, `list_recent`, `search_saves` with the real embedding model, 404 for a wrong
+secret, no secret in the log.
+
+## On the server
 
 ```bash
 cd /opt/chilli && git pull && docker compose up -d --build
@@ -23,21 +28,22 @@ SECRET=$(grep '^MCP_SECRET=' .env | cut -d= -f2)
 curl -s -H "Accept: application/json, text/event-stream" -H "Content-Type: application/json" \
   "https://chilli.example.com/mcp/$SECRET" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_recent","arguments":{"days":3}}}' | head -c 300; echo
-docker compose logs --tail 5 api     # w logu ma być /mcp/***, nie sekret
+docker compose logs --tail 5 api     # the log should show /mcp/***, not the secret
 ```
 
-## Podpięcie w Claude
+## Connecting it in Claude
 
-claude.ai → Ustawienia → Konektory → Dodaj własny konektor:
-- nazwa: `Chilli`
-- adres: `https://chilli.example.com/mcp/<MCP_SECRET>` (sekret z `grep '^MCP_SECRET=' /opt/chilli/.env`)
-- bez OAuth (sekretny adres to cały dostęp; nie udostępniaj go nikomu).
+claude.ai → Settings → Connectors → Add custom connector:
+- name: `Chilli`
+- address: `https://chilli.example.com/mcp/<MCP_SECRET>` (the secret from `grep '^MCP_SECRET=' /opt/chilli/.env`)
+- without OAuth (the secret address is the whole access; do not share it with anyone).
 
-Test w rozmowie: „Poszukaj w Chilli, co zapisałem o Anthropic".
+A test in a conversation: "Search Chilli for what I saved about Anthropic".
 
-## Czego testy nie sprawdziły
+## What the tests did not check
 
-- Połączenia samego Claude (konektor) z serwerem przez nginx i HTTPS.
-- Jakości wyszukiwania na większej liczbie zapisów (na razie kilka).
+- The connection of Claude itself (the connector) with the server through nginx and HTTPS.
+- The quality of the search on a larger number of saves (only a few so far).
 
-Wdrożone 20.11.2026: test przez HTTPS z serwera OK, konektor „Chilli" (No sign-in) dodany w claude.ai i działa w rozmowie.
+Deployed 20.11.2026: the test over HTTPS from the server is fine, the "Chilli" connector (No sign-in) was added in
+claude.ai and works in a conversation.

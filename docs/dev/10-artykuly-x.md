@@ -1,29 +1,29 @@
-# Pełna treść artykułów X i linków bez treści
+# The full text of X articles, and links without content
 
-Problem (21.11.2026): link do artykułu X (długi tekst pisany w X, adres posta wskazuje
-`x.com/i/article/…`) zapisał się jako sam adres, a Claude opisał go jako „treść niedostępna".
-Przyczyna: fxtwitter zwraca cały artykuł w polu `tweet.article` (tytuł i bloki treści),
-a `app/fetch.py` czytał tylko `tweet.text`, w którym przy artykule jest sam link.
-Pobieranie działało, problemem było odczytanie odpowiedzi.
+The problem (21.11.2026): a link to an X article (long text written on X, where the post address points to
+`x.com/i/article/…`) was saved as the address alone, and Claude described it as "content unavailable".
+The cause: fxtwitter returns the whole article in the field `tweet.article` (the title and blocks of content), and
+`app/fetch.py` read only `tweet.text`, which for an article holds just the link.
+The fetch worked; reading the answer was the problem.
 
-Co powstało:
+What was built:
 
 - `app/fetch.py`:
-  - artykuł X: tytuł i bloki (format edytora Draft.js) zamienione na tekst; nagłówki jako `## `,
-    punkty jako `- `, obrazy jako `[Obraz: podpis]`, nieznane typy bloków jako zwykły akapit.
-    Gdy autor dopisał coś poza linkiem, ten komentarz zostaje nad artykułem.
-  - gdy po pobraniu zostaje sam link albo pusto, `FetchError` zamiast zapisu bez treści.
-    Zapis trafia wtedy do kolumny `error` i można go ponowić. Długości nie sprawdzamy,
-    bo krótki post to poprawna treść.
-  - zwykłe strony: gdy `trafilatura` nic nie znajdzie, druga, luźniejsza próba (`favor_recall`),
-    a na końcu opis strony z meta (`og:description`). Taki wynik ma `partial=True`: zrzut z tym
-    adresem zostawia wtedy własny tekst, bo jedno zdanie opisu nie może nadpisać pełnego odczytu
-    ekranu. Dla stron X innych niż post luźniejszych prób nie ma (bez logowania X pokazuje tylko
-    ogólny opis serwisu).
-- `app/reprocess.py`: ponowne przetworzenie linków bez treści i linków z błędem.
-  Status i notatka zostają.
+  - an X article: the title and the blocks (the Draft.js editor format) turned into text; headings as `## `, list items
+    as `- `, images as `[Image: caption]`, unknown block types as a plain paragraph.
+    When the author wrote something besides the link, that comment stays above the article.
+  - when only a link or nothing is left after the fetch, a `FetchError` instead of a save without content.
+    The save then has the error in the `error` column and can be retried. The length is not checked,
+    because a short post is valid content.
+  - regular pages: when `trafilatura` finds nothing, a second, looser attempt (`favor_recall`), and at the end the page
+    description from meta (`og:description`). Such a result has `partial=True`: a screenshot with this address then
+    keeps its own text, because one sentence of description must not overwrite a full reading of the screen. For X
+    pages other than a post there are no looser attempts (without logging in X shows only a general description of the
+    service).
+- `app/reprocess.py`: processing links without content and links with an error again.
+  The status and the note stay.
 
-Na serwerze, po wdrożeniu:
+On the server, after the deployment:
 
 ```
 cd /opt/chilli
@@ -31,16 +31,14 @@ docker compose exec api python -m app.reprocess
 docker compose exec api python -m app.reprocess --apply
 ```
 
-Pierwsza komenda tylko pokazuje kandydatów, druga przetwarza ich jeszcze raz (płatne wywołanie
-Claude na każdy zapis).
+The first command only shows the candidates, the second processes them again (a paid Claude call per save).
 
-Niezrobione: linki osadzone w treści artykułu X (encje LINK) są pomijane, zostaje sam tekst.
+Not done: links embedded in the text of an X article (LINK entities) are skipped, only the text stays.
 
-Poza zakresem: zewnętrzny czytnik stron (np. Firecrawl) jako zapas dla stron, których
-`trafilatura` nie umie przeczytać. Wymaga klucza, kosztuje i wysyła adresy do kolejnego serwisu,
-więc to osobna decyzja.
+Out of scope: an external page reader (e.g. Firecrawl) as a fallback for pages `trafilatura` cannot read. It needs a key,
+costs money and sends addresses to one more service, so it is a separate decision.
 
-Testy: `.venv/bin/pytest -q` → 101 passed (artykuł X z blokami, komentarz autora nad artykułem,
-sam link = błąd także gdy fxtwitter nie działa, strona bez artykułu = opis z meta, zrzut nie traci
-własnego tekstu przy takim opisie, wybór kandydatów i zachowanie statusu przy
-ponownym przetworzeniu). Sprawdzone też na żywym linku z 21.11: 12 439 znaków, tytuł artykułu.
+Tests: `.venv/bin/pytest -q` → 101 passed (an X article with blocks, the author's comment above the article, a bare link =
+an error also when fxtwitter is down, a page without an article = the description from meta, a screenshot does not lose its
+own text with such a description, choosing the candidates and keeping the status when processing again). Also checked on the
+live link from 21.11: 12,439 characters, the title of the article.

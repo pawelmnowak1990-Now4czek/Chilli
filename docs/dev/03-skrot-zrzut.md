@@ -1,42 +1,45 @@
-# Krok 3: Skrót „Chilli: zrzut" pod Action Button
+# Step 3: the "Chilli: screenshot" Shortcut on the Action Button
 
-Telefon nie ma żadnej logiki: Skrót robi zrzut, wysyła go na `/capture` i pokazuje wynik.
-Po stronie serwera nic się nie zmienia, endpoint jest gotowy od kroku 2.
+The phone has no logic: the Shortcut takes a screenshot, sends it to `/capture` and shows the result.
+Nothing changes on the server, the endpoint has been ready since step 2.
+The current guide: [ios-shortcuts.md](../guides/ios-shortcuts.md).
 
-## Budowa Skrótu (aplikacja Skróty na iPhonie)
+## Building the Shortcut (the Shortcuts app on the iPhone)
 
-1. Nowy skrót (+), nazwa: **Chilli: zrzut**.
-2. Akcja **Zrób zrzut ekranu** (Take Screenshot).
-3. Akcja **Pobierz zawartość URL** (Get Contents of URL):
+1. New shortcut (+), name: **Chilli: screenshot**.
+2. Action **Take Screenshot**.
+3. Action **Get Contents of URL**:
    - URL: `https://chilli.example.com/capture`
-   - rozwiń strzałką „Pokaż więcej":
-   - Metoda: **POST**
-   - Nagłówki: dodaj nagłówek, klucz `Authorization`, wartość `Bearer ` + token
-     (słowo Bearer, spacja, potem `CAPTURE_TOKEN` z menedżera haseł; bez cudzysłowów).
-   - Treść żądania: **Formularz** (Form). Dodaj pole typu **Plik**, klucz `image`,
-     wartość: zmienna **Zrzut ekranu** (wynik akcji z punktu 2).
-4. Akcja **Jeśli** (If): wejście = **Zawartość URL**, warunek **zawiera**, tekst `przyjęty`.
-   - w gałęzi „Jeśli": akcja **Pokaż powiadomienie**, tekst `Zapisane w Chilli`.
-   - w gałęzi „W przeciwnym razie": akcja **Pokaż alert** z **Zawartością URL**
-     (zobaczysz komunikat serwera, np. `brak tokenu` albo `zły token`).
+   - expand "Show More" with the arrow:
+   - Method: **POST**
+   - Headers: add a header, key `Authorization`, value `Bearer ` + the token
+     (the word Bearer, a space, then `CAPTURE_TOKEN` from the password manager; no quotes).
+   - Request Body: **Form**. Add a field of type **File**, key `image`,
+     value: the **Screenshot** variable (the result of the action in point 2).
+4. Action **If**: input = **Contents of URL**, condition **contains**, text `przyjęty`
+   (the success word at that time; `accepted` since version 0.1).
+   - in the If branch: **Show Notification**, text `Saved to Chilli`.
+   - in the Otherwise branch: **Show Alert** with **Contents of URL**
+     (you see the server's message, e.g. `missing token` or `wrong token`).
 
-Skróty nie przerywają działania przy kodzie błędu HTTP, tylko zwracają treść odpowiedzi,
-dlatego sprawdzamy słowo `przyjęty` z odpowiedzi `202 {"id": "...", "status": "przyjęty"}`.
+Shortcuts do not stop on an HTTP error code, they only return the body of the answer. That is why we look
+for the success word in the answer `202 {"id": "...", "status": "przyjęty"}`.
 
-## Podpięcie pod przycisk
+## Putting it on a button
 
-- iPhone z Action Button: Ustawienia → Przycisk Czynności → przewiń do **Skrót** → wybierz **Chilli: zrzut**.
-- Bez Action Button: Ustawienia → Dostępność → Dotyk → Stuknięcie w tył → Stuknij dwukrotnie → **Chilli: zrzut**.
+- iPhone with an Action Button: Settings → Action Button → swipe to **Shortcut** → choose **Chilli: screenshot**.
+- Without one: Settings → Accessibility → Touch → Back Tap → Double Tap → **Chilli: screenshot**.
 
-Przy pierwszym uruchomieniu iOS zapyta, czy Skrót może łączyć się z `chilli.example.com`. Wybierz **Zawsze zezwalaj**,
-inaczej pytanie wróci przy każdym zapisie.
+On the first run iOS asks whether the Shortcut may connect to `chilli.example.com`. Choose **Always Allow**,
+otherwise the question comes back with every save.
 
-## Bezpieczeństwo
+## Security
 
-Token jest wpisany w Skrót na stałe. Nie udostępniaj tego Skrótu nikomu (eksport Skrótu zawiera token).
-Gdyby wyciekł: nowy `openssl rand -hex 32` w `.env` na serwerze, `docker compose up -d`, nowy token w Skrócie.
+The token is written into the Shortcut for good. Do not share this Shortcut with anyone (an exported Shortcut
+contains the token). If it leaks: a new `openssl rand -hex 32` in `.env` on the server, `docker compose up -d`,
+the new token in the Shortcut.
 
-## Sprawdzenie na serwerze
+## Checking on the server
 
 ```bash
 cd /opt/chilli
@@ -45,31 +48,32 @@ docker compose exec db psql -U chilli -d chilli \
 docker compose exec api ls -la /data/images/incoming
 ```
 
-Powinien być wiersz `screenshot` i plik `<id>.png` o rozmiarze kilku MB.
+There should be a `screenshot` row and a file `<id>.png` of a few MB.
 
-Jeśli coś pada, logi serwisu (bez tokenu, uvicorn loguje tylko ścieżkę i kod):
+If something fails, the service logs (without the token, uvicorn logs only the path and the code):
 
 ```bash
 docker compose logs --tail 20 api
 ```
 
-## Pułapki z pierwszego testu (19.11.2026)
+## Pitfalls from the first test (19.11.2026)
 
-- **400 Bad Request od nginx** (strona z napisem nginx, w access.log `"POST /capture HTTP/1.1" 400 166`): niewidoczny znak
-  (nowa linia) w wartości nagłówka po wklejeniu tokenu z terminala. Lekarstwo: usunąć nagłówek i dodać od nowa,
-  klucz wpisać ręcznie, token wkleić i sprawdzić backspace'em koniec. Token bierz poleceniem
-  `grep '^CAPTURE_TOKEN=' /opt/chilli/.env | cut -d= -f2`.
-- **„Nie można przeprowadzić konwersji z typu Słownik na typ URL"** w akcji Jeśli: serwer odpowiedział poprawnie (JSON),
-  ale zmienna Zawartość URL miała ustawiony zły typ. Stuknij zmienną w Jeśli → Typ → **Tekst**.
-- Przy wyborze zmiennej w polu `image` widać tylko Schowek, Bieżącą datę itd.: brakuje bloku „Zrób zrzut ekranu"
-  nad „Pobierz zawartość URL". Nie używaj „Dane wejściowe skrótu", przy Action Button są puste.
-- W Jeśli warunek ma być **zawiera**, nie „to" (równa się).
+- **400 Bad Request from nginx** (a page with the nginx name, in access.log `"POST /capture HTTP/1.1" 400 166`):
+  an invisible character (a line break) in the header value after pasting the token from a terminal. The cure:
+  delete the header and add it again, type the key by hand, paste the token and check its end with backspace.
+  Get the token with `grep '^CAPTURE_TOKEN=' /opt/chilli/.env | cut -d= -f2`.
+- **"Cannot convert from Dictionary to URL"** in the If action: the server answered correctly (JSON), but the
+  Contents of URL variable had the wrong type set. Tap the variable in If → Type → **Text**.
+- When choosing the variable for the `image` field only Clipboard, Current Date and so on are offered: the
+  "Take Screenshot" block is missing above "Get Contents of URL". Do not use "Shortcut Input", with the Action
+  Button it is empty.
+- The condition in If must be **contains**, not "is".
 
-Pierwszy zrzut z iPhone'a doszedł 19.11.2026 21:03 UTC jako `image/png` (wiersz `screenshot`).
+The first screenshot from an iPhone arrived on 19.11.2026 at 21:03 UTC as `image/png` (a `screenshot` row).
 
-## Czego nie wiemy przed testem
+## What was not known before the test
 
-- Jaki `Content-Type` Skróty nadają plikowi zrzutu. Serwis przyjmuje `image/png`, `image/jpeg`, `image/heic`,
-  a dla ogólnego `application/octet-stream` rozpoznaje PNG i JPEG po bajtach. Gdyby i tak wyszło 415, w alercie
-  będzie `to nie jest obsługiwany obraz` i dopiszemy obsługę.
-- Ile trwa wysyłka zrzutu przez sieć komórkową (zwykle 2-6 MB).
+- Which `Content-Type` Shortcuts give the screenshot file. The service accepts `image/png`, `image/jpeg`,
+  `image/heic`, and for the generic `application/octet-stream` it recognises PNG and JPEG by their bytes. If a 415
+  comes out anyway, the alert says that this is not a supported image, and support can be added.
+- How long sending a screenshot over a mobile network takes (usually 2-6 MB).

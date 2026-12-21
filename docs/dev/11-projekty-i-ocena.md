@@ -1,49 +1,47 @@
-# Projekty właściciela i ocena przydatności zapisów
+# The owner's projects and rating how useful saves are
 
-Prośba (23.11.2026): przy każdym zapisie Chilli ma podpowiadać, do których projektów właściciela
-wpis może się przydać, i oceniać przydatność w skali 1–10. Potem można poprosić o zestawienie
-najbardziej przydatnych wpisów.
+The request (23.11.2026): for every save Chilli should suggest which of the owner's projects it may be useful for, and rate
+the usefulness on a scale of 1-10. Later one can ask for a list of the most useful saves.
 
-Co powstało:
+What was built:
 
-- `db/schema.sql` (tylko dopisane):
-  - `projects`: nazwa (unikalna), opis, `active`. Lista żyje w bazie, nie w repo.
-  - `save_projects`: jedna ocena 1–10 i krótkie uzasadnienie na parę (zapis, projekt).
-    Brak wiersza znaczy, że zapis do projektu nie pasuje. Usunięcie zapisu albo projektu kasuje oceny.
-  - `saves.rated_at`: kiedy zapis był oceniany. NULL = jeszcze nie oceniony
-    (inaczej niż „oceniony, nic nie pasuje", co daje rated_at i zero wierszy w save_projects).
-- `app/relevance.py`: osobne, tanie wywołanie Claude po przetworzeniu zapisu. Dostaje tytuł,
-  streszczenie, tagi, początek treści i aktywne projekty. Odpowiedź jest porządkowana w Pythonie:
-  nieznane projekty odpadają, ocena przycinana do 1–10. Bez aktywnych projektów API nie jest wołane.
-- `app/processing.py`: ocena na końcu przetwarzania. Jej błąd nie oznacza zapisu jako błędnego,
-  zapis zostaje tylko bez oceny (`rated_at` NULL).
-- `app/projects.py`: SQL projektów i ocen, w tym zestawienie najlepszych.
-- MCP, nowe narzędzia:
-  - `list_projects`: projekty z liczbą pasujących zapisów,
-  - `upsert_project(name, description, active)`: dodanie albo zmiana; `active=false` kończy projekt:
-    nowe zapisy nie są pod niego oceniane, a `top_saves` bez projektu go pomija. Jego stare oceny
-    zostają widoczne przez `top_saves(project=...)`, dopóki `rerate --all` ich nie zastąpi,
-  - `top_saves(project, days, min_score, limit)`: od najwyższej oceny. Bez projektu liczy się
-    najlepsza ocena zapisu wśród aktywnych projektów. Archiwum i schowane duplikaty pomijane.
-  - `get_save` zwraca też `projects` (projekt, ocena, uzasadnienie).
-- `app/rerate.py`: ocena starych zapisów; nie rusza tytułu, treści ani embeddingu.
+- `db/schema.sql` (additions only):
+  - `projects`: name (unique), description, `active`. The list lives in the database, not in the repository.
+  - `save_projects`: one rating 1-10 and a short reason per (save, project) pair.
+    No row means the save does not fit the project. Deleting a save or a project deletes the ratings.
+  - `saves.rated_at`: when the save was rated. NULL = not rated yet (different from "rated, nothing fits", which gives
+    rated_at and zero rows in save_projects).
+- `app/relevance.py`: a separate, cheap Claude call after a save is processed. It gets the title, summary, tags, the
+  beginning of the content and the active projects. The answer is cleaned up in Python: unknown projects are dropped, the
+  score is clamped to 1-10. Without active projects the API is not called.
+- `app/processing.py`: the rating at the end of processing. Its failure does not mark the save as failed, the save is only
+  left without a rating (`rated_at` NULL).
+- `app/projects.py`: the SQL for projects and ratings, including the list of the best.
+- MCP, new tools:
+  - `list_projects`: projects with the number of matching saves,
+  - `upsert_project(name, description, active)`: adding or changing; `active=false` finishes a project: new saves are not
+    rated for it, and `top_saves` without a project skips it. Its old ratings stay visible through
+    `top_saves(project=...)` until `rerate --all` replaces them,
+  - `top_saves(project, days, min_score, limit)`: highest rating first. Without a project the save's best rating among
+    active projects counts. The archive and hidden duplicates are skipped.
+  - `get_save` also returns `projects` (project, score, reason).
+- `app/rerate.py`: rating old saves; it does not touch the title, the content or the embedding.
 
-Ocena zależy od opisów projektów, więc opis ma mówić, czego projekt potrzebuje
-(np. „warzywa na małym balkonie, szukam pomysłów na podlewanie i małych odmian"), a nie tylko co to jest.
+The rating depends on the project descriptions, so a description should say what the project needs
+(e.g. "vegetables on a small balcony, looking for watering ideas and compact varieties"), not only what it is.
 
-Na serwerze, po wdrożeniu (schemat dochodzi sam przy starcie serwisu):
+On the server, after the deployment (the schema arrives by itself when the service starts):
 
-1. Wgrać listę projektów, np. w rozmowie z Claude: „dodaj do Chilli projekt X: opis”.
-2. Ocenić stare zapisy:
+1. Enter the list of projects, e.g. in a conversation with Claude: "add project X to Chilli: description".
+2. Rate the old saves:
 
 ```
 cd /opt/chilli
-docker compose exec api python -m app.rerate            # podgląd: ile zapisów, nic nie zapisuje
-docker compose exec api python -m app.rerate --apply    # ocena nieocenionych
-docker compose exec api python -m app.rerate --all --apply   # ponowna ocena wszystkich
+docker compose exec api python -m app.rerate            # preview: how many saves, writes nothing
+docker compose exec api python -m app.rerate --apply    # rate the unrated ones
+docker compose exec api python -m app.rerate --all --apply   # rate all of them again
 ```
 
-Każda ocena to jedno płatne wywołanie Claude na zapis (krótki tekst, bez obrazu).
+Every rating is one paid Claude call per save (short text, no image).
 
-Niezrobione: nowy projekt nie wywołuje sam ponownej oceny starych zapisów, trzeba puścić
-`rerate --all`. Konta wielu użytkowników: tabela `projects` dostanie wtedy właściciela.
+Not done: a new project does not start a new rating of old saves by itself, `rerate --all` has to be run.

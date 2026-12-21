@@ -25,9 +25,9 @@ Results after the fix (one run each, screenshots generated with clean text):
 | Save | Kind | Rating |
 | --- | --- | --- |
 | screenshot, dragging cards in a game engine | pomysł | a game project 9 |
-| screenshot, incremental loading (described on main, only rated again) | inne | Garden BI 9 |
-| modern-sql.com, FILTER clause | artykuł | Garden BI 7 |
-| Wikipedia, ETL (27k characters) | artykuł | Garden BI 7 |
+| screenshot, incremental loading (described on main, only rated again) | inne | a data project 9 |
+| modern-sql.com, FILTER clause | artykuł | a data project 7 |
+| Wikipedia, ETL (27k characters) | artykuł | a data project 7 |
 
 Times: 20-60 s per call. The Polish output has small mistakes.
 

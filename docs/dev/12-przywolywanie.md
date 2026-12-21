@@ -1,27 +1,25 @@
-# Przywoływanie: „Z archiwum" i przypomnienia
+# Recall: "From the archive" and reminders
 
-Prośba (24.11.2026, pomysły z analizy Recall/Readwise/Raindrop): Chilli ma samo podsuwać
-zapomniane zapisy w porannym przeglądzie i przypominać o konkretnym zapisie w wybranym dniu.
+The request (24.11.2026, ideas from an analysis of Recall/Readwise/Raindrop): Chilli should bring up forgotten saves in the
+morning review by itself, and remind about a given save on a chosen day.
 
-Co powstało:
+What was built:
 
-- `db/schema.sql` (dopisane): `saves.remind_at` (data, nie godzina) i indeks częściowy.
+- `db/schema.sql` (added): `saves.remind_at` (a date, not an hour) and a partial index.
 - `app/recall.py`:
-  - `from_archive`: zapisy sprzed 14–56 dni, ze statusem `nowy`, z oceną 7+ w aktywnym projekcie,
-    bez schowanych duplikatów. Kolejność po `md5(id || data)`: tego samego dnia te same zapisy,
-    następnego inne, bez zapamiętywania w bazie, co już było.
-  - `set_reminder`: termin = dzisiejsza data w Warszawie + N dni. Liczymy po dacie, żeby
-    przypomnienie ustawione wieczorem trafiło do porannego przeglądu właściwego dnia.
-    `days = 0` kasuje przypomnienie.
-  - `due_reminders`: zapisy z terminem dziś albo wcześniej. Zostają na liście, dopóki właściciel
-    nie zareaguje: `set_status` czyści `remind_at`, gdy termin już minął, albo zawsze przy
-    `wykorzystany` i `archiwum`. Przypomnienie na przyszłość przeżywa zwykłe `przejrzany`, bo AI
-    zmienia status przy okazji innych rozmów.
+  - `from_archive`: saves from 14-56 days ago, with the status `nowy`, rated 7+ in an active project, without hidden
+    duplicates. Ordered by `md5(id || date)`: the same saves on the same day, different ones the next day, without
+    remembering in the database what was already shown.
+  - `set_reminder`: the due day = today's date in the owner's time zone + N days. We count by the date, so that a reminder
+    set in the evening lands in the morning review of the right day. `days = 0` clears the reminder.
+  - `due_reminders`: saves due today or earlier. They stay on the list until the owner reacts: `set_status` clears
+    `remind_at` when the date has already passed, or always with `wykorzystany` and `archiwum`. A reminder for the future
+    survives a plain `przejrzany`, because the AI changes the status in passing in other conversations.
 - MCP: `from_archive(limit=2)`, `remind_save(save_id, days=7)`, `due_reminders(limit=20)`;
-  `get_save` zwraca też `remind_at`.
+  `get_save` also returns `remind_at`.
 
-Codzienne podsumowanie (zadanie w claude.ai) woła `from_archive` i `due_reminders` i pokazuje
-je w osobnych sekcjach. Zadanie zmieniamy dopiero po wdrożeniu, bo wcześniej tych narzędzi nie ma.
+The daily summary (a task in claude.ai) calls `from_archive` and `due_reminders` and shows them in separate sections. The
+task is changed only after the deployment, because these tools do not exist before it.
 
-Uwaga: dane na serwerze zaczynają się 19.11.2026, więc „Z archiwum" będzie puste mniej więcej
-do 3.12.2026. To nie błąd.
+Note: the data on the server starts on 19.11.2026, so "From the archive" will be empty until about 3.12.2026. That is not a
+bug.

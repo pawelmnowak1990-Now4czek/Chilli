@@ -1,20 +1,22 @@
-# Krok 0: szkielet
+# Step 0: skeleton
 
-Co jest: struktura repo, schemat bazy, docker compose z Postgres + pgvector, serwis FastAPI z `/health`.
+What is there: the repository layout, the database schema, docker compose with Postgres and pgvector, a
+FastAPI service with `/health`.
 
-## Stan serwera (sprawdzone 19.11.2026)
+## State of the server (checked 19.11.2026)
 
-- 3,7 GB RAM (2,5 GB dostępne), 2 vCPU, 23 GB wolnego dysku, brak swapu.
-- nginx 1.24 na hoście zajmuje porty 80 i 443; strony w `/etc/nginx/sites-enabled`: `default` i jedna inna strona.
-- certbot jest zainstalowany i obsługuje certyfikat innej strony na tym serwerze.
-- System zgłasza „System restart required".
+- 3.7 GB RAM (2.5 GB available), 2 vCPU, 23 GB of free disk, no swap.
+- nginx 1.24 on the host holds ports 80 and 443 and already serves other sites.
+- certbot is installed and looks after the certificate of another site on this server.
+- The system reports "System restart required".
 
-## Do zrobienia na serwerze przed krokiem 1
+## To do on the server before step 1
 
-- [ ] Restart VPS w chwili, gdy drugi pipeline nie pracuje.
-- [ ] Dodać 2 GB swapu.
-- [ ] Rekord DNS typu A: `chilli` → adres VPS.
-- [ ] Plik nginx dla `chilli.example.com` (proxy na `127.0.0.1:8000`, większy `client_max_body_size`, bez logowania `/mcp`) i certyfikat z certbota.
-- [ ] Klucz API Claude do `.env` na serwerze.
+- [ ] Restart the VPS at a moment when nothing else on it is working.
+- [ ] Add 2 GB of swap.
+- [ ] A DNS record of type A: `chilli` → the VPS address.
+- [ ] An nginx file for `chilli.example.com` (proxy to `127.0.0.1:8000`, a larger `client_max_body_size`,
+      no logging of `/mcp`) and a certificate from certbot.
+- [ ] The Claude API key in `.env` on the server.
 
-Sprawdzone i zamknięte: porty 80 i 443 (nginx na hoście, Chilli dopina się jako kolejna strona).
+Checked and closed: ports 80 and 443 (nginx on the host, Chilli joins as one more site).

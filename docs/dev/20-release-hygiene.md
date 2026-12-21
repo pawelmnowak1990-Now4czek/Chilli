@@ -38,7 +38,8 @@ Sixth stage of the open-source plan: the repository is ready to be published.
 - `app/export.py`: the letter `ł` in the slug transliteration table.
 - Tests: sample data (Polish texts are deliberate, the embedding model is multilingual) and the test
   function names (renaming about 150 tests would add noise without changing behaviour).
-- Older notes in `docs/dev/` (00-15, `wdrozenie.md`) stay as written, in Polish.
+- Older notes in `docs/dev/` (00-15, `wdrozenie.md`) stay as written, in Polish (translated later, in
+  December 2026).
 
 ## Checks
 

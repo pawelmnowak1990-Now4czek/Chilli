@@ -1,36 +1,37 @@
-# Krok 1: baza
+# Step 1: the database
 
-> Notatka historyczna z listopada 2026. Aktualna instrukcja: [install.md](../guides/install.md).
-> Dziś zmiany w `db/schema.sql` trafiają do bazy same przy starcie serwisu, więc nie
-> trzeba kasować wolumenów (`down -v` usuwa wszystkie zapisy).
+> A historical note from November 2026. The current instructions: [install.md](../guides/install.md).
+> Today changes in `db/schema.sql` reach the database by themselves when the service starts, so there is
+> no need to delete volumes (`down -v` removes all saves).
 
-Co powstało:
+What was built:
 
-- `db/schema.sql`: tabela `saves` z pgvector (bez zmian poza usunięciem zbędnego `pgcrypto`:
-  w Postgresie 16 `gen_random_uuid()` jest wbudowane).
-- `app/db.py`: otwieranie połączenia (`db.connect()`) i `db.check()` do sprawdzania, czy baza żyje.
-- `/health` pokazuje teraz także stan bazy: `{"status": "ok", "env": "prod", "db": "ok"}`
-  albo `"db": "error"`, gdy serwis nie może się połączyć.
-- Testy w `tests/test_db.py`: schemat się ładuje, pgvector działa, wektor musi mieć 384 wymiary,
-  CHECK-i odrzucają nieznane wartości `source_type`, `status` i `kind`.
+- `db/schema.sql`: the `saves` table with pgvector (unchanged except for removing the unneeded `pgcrypto`:
+  in Postgres 16 `gen_random_uuid()` is built in).
+- `app/db.py`: opening a connection (`db.connect()`) and `db.check()` to see whether the database is alive.
+- `/health` now shows the state of the database too: `{"status": "ok", "env": "prod", "db": "ok"}`,
+  or `"db": "error"` when the service cannot connect.
+- Tests in `tests/test_db.py`: the schema loads, pgvector works, a vector must have 384 dimensions,
+  the CHECKs reject unknown values of `source_type`, `status` and `kind`.
 
-## Ważne: schemat ładuje się tylko raz
+## Important: the schema loads only once
 
-`db/schema.sql` jest podpięty pod `/docker-entrypoint-initdb.d/`. Postgres uruchamia te pliki
-**wyłącznie przy pierwszym starcie z pustym wolumenem** `db_data`. Późniejsze zmiany w pliku
-nie trafią same do istniejącej bazy. Dopóki w bazie nie ma nic cennego, najprościej:
+`db/schema.sql` is mounted under `/docker-entrypoint-initdb.d/`. Postgres runs these files **only on the
+first start with an empty volume** `db_data`. Later changes in the file do not reach an existing database
+by themselves. While there is nothing valuable in the database, the simplest way is:
 
 ```bash
-docker compose down -v      # -v kasuje wolumeny, czyli CAŁĄ bazę i obrazy
+docker compose down -v      # -v deletes the volumes, i.e. the WHOLE database and the images
 docker compose up -d --build
 ```
 
-Gdy będą już prawdziwe zapisy: zmianę robimy osobnym `ALTER TABLE` w psql, a `schema.sql`
-aktualizujemy, żeby nowa instalacja dostała ten sam stan.
+Once there are real saves: make the change with a separate `ALTER TABLE` in psql, and update `schema.sql`
+so that a new installation gets the same state.
 
-## Jak uruchomić testy na Macu
+## Running the tests on a Mac
 
-Bez Dockera: pakiet `pgserver` instaluje w `.venv` Postgresa 16 z pgvector i stawia go na czas testów.
+Without Docker: the `pgserver` package installs Postgres 16 with pgvector in `.venv` and starts it for
+the duration of the tests.
 
 ```bash
 uv venv --python 3.12 .venv
@@ -38,16 +39,16 @@ uv pip install --python .venv/bin/python -r requirements.txt -r requirements-dev
 .venv/bin/pytest -q
 ```
 
-## Na serwerze
+## On the server
 
-Po krokach 1-6 z `docs/dev/wdrozenie.md`:
+After steps 1-6 of `docs/dev/wdrozenie.md`:
 
 ```bash
 cd /opt/chilli
-docker compose exec db psql -U chilli -d chilli -c '\d saves'     # struktura tabeli
+docker compose exec db psql -U chilli -d chilli -c '\d saves'     # table structure
 docker compose exec db psql -U chilli -d chilli -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
 curl -s http://127.0.0.1:8000/health                               # "db": "ok"
 ```
 
-Do psql na serwerze wchodzisz tak: `docker compose exec db psql -U chilli -d chilli`
-(port bazy nie jest wystawiony na zewnątrz kontenera, i dobrze).
+To open psql on the server: `docker compose exec db psql -U chilli -d chilli`
+(the database port is not published outside the container, and that is good).
