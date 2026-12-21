@@ -119,7 +119,7 @@ For Claude: sign in at [console.anthropic.com](https://console.anthropic.com), a
 `sk-ant-`) into your password manager. It is shown only once.
 
 Other models (OpenAI, OpenRouter, Gemini, or a free local model in Ollama) work too, see
-[configuration.md](configuration.md#model). If you are unsure, use Claude: it is the one tested live.
+[configuration.md](configuration.md#model). If you are unsure, use Claude: it is the one tested most.
 
 ## Step 7. Install Chilli
 
@@ -141,6 +141,8 @@ The installer asks a few questions. Press Enter to accept the suggestion in brac
 | API key | paste the key from step 6 and press Enter (nothing is shown while you paste) |
 | Language | the language you want summaries in: `en`, `pl`, `de`, `fr`, `es`... |
 | Your name | your first name, or Enter to skip |
+| Time zone | yours, e.g. `Europe/Warsaw` or `America/New_York`. The suggestion is the server's zone, often `Etc/UTC` |
+| Nightly topic notes | Enter (`false`); you can turn them on later ([curator.md](curator.md)) |
 
 The first start downloads and builds everything and takes 3-10 minutes. At the end the installer
 checks itself (lines with `OK`; a `WARN` is not fatal) and prints four values:
@@ -193,7 +195,8 @@ screenshot of the tab with one click, and shows what you already saved about the
 Install it from the
 [Chrome Web Store](https://chromewebstore.google.com/detail/bgbegcaahiakhkhlcnhnknpfmamghonp) and follow
 [browser-extension.md](browser-extension.md) to connect it; it needs the same server address and capture token as
-the phone. Safari is not supported yet.
+the phone. The Safari version is not in the App Store yet
+([details](browser-extension.md#safari-mac-iphone-ipad)).
 
 ## Step 10. Backups (recommended)
 

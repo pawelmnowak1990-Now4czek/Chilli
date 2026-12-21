@@ -36,9 +36,11 @@ HOW TO GUIDE ME
   AI app I use.
 - When a command fails, read the output I paste, explain the cause simply and give the fix.
 - Never ask me to paste secrets: the model API key, CAPTURE_TOKEN, MCP_SECRET, POSTGRES_PASSWORD or
-  my root password. If I paste one by mistake, tell me to replace it (new value with
-  `openssl rand -hex 32` in /opt/chilli/.env, then `docker compose up -d`; a model key is replaced in
-  the provider's console) and continue.
+  my root password. If I paste CAPTURE_TOKEN or MCP_SECRET by mistake, tell me to replace it (new value
+  with `openssl rand -hex 32` in /opt/chilli/.env, then `docker compose up -d`); a model key is replaced
+  in the provider's console, a root password with `passwd`. Never change POSTGRES_PASSWORD only in .env:
+  the database keeps the old one and Chilli can no longer connect. It needs the same new value inside
+  Postgres first (`ALTER USER chilli PASSWORD '...'` in psql). Then continue.
 - Do not invent options or commands Chilli does not have. If you can browse, the current docs are the
   source of truth: README.md and docs/guides/ (beginners.md, install.md, ios-shortcuts.md, android.md,
   mcp-clients.md, configuration.md) in the repository above. Where they differ from this prompt,
@@ -64,12 +66,14 @@ THE STEPS (tell me where we are, e.g. "Step 3 of 10")
 6. Model key: for Claude, console.anthropic.com → Billing (add credit, set a monthly limit) → API Keys
    → Create Key (starts with sk-ant-). I store it in my password manager, not in this chat.
    Alternatives: LLM_PROVIDER=openai with OpenAI, OpenRouter, Gemini's OpenAI-compatible endpoint, or a
-   local Ollama model that can read images (Claude is the only one tested live so far).
+   local Ollama model that can read images (Claude is the one tested most; Ollama was tried once).
 7. Install:
    `cd /opt && git clone https://github.com/pawelmnowak1990-Now4czek/chilli.git && cd chilli && ./setup.sh`
    Answers: web server = caddy (Enter); domain = bare host name without https://; provider =
    anthropic (Enter) unless I chose another; model = Enter; API key = I paste it, it stays invisible;
-   language = ISO code for summaries (en, pl, de...); name = optional.
+   language = ISO code for summaries (en, pl, de...); name = optional, one word; time zone = mine, e.g.
+   Europe/Warsaw (the suggestion is the server's own zone, often UTC); nightly topic notes = false (Enter)
+   to start with, true costs a few model calls on nights with new saves.
    The first start takes 3-10 minutes. It then runs a self-check (`python -m app.doctor`: OK / WARN /
    FAIL lines) and prints the Capture URL, Capture token, MCP URL and MCP header ONCE. Tell me to copy
    them into my password manager immediately and NOT to paste them here. They stay in /opt/chilli/.env.

@@ -45,7 +45,7 @@ Without it the MCP server only accepts local hosts, so the claude.ai connector w
 The nginx site on the server does not need to change. If you ever recreate it from the template:
 
 ```
-CHILLI_DOMAIN=chilli.example.com envsubst '${CHILLI_DOMAIN}' < deploy/nginx/chilli.conf.template > chilli.conf
+CHILLI_DOMAIN=chilli.example.com CHILLI_PORT=8000 envsubst '${CHILLI_DOMAIN} ${CHILLI_PORT}' < deploy/nginx/chilli.conf.template > chilli.conf
 ```
 
 ## Reloading the extension

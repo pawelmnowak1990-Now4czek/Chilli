@@ -27,8 +27,8 @@ project X I saved this week" had to search broadly and sort through the results 
   `project`. Otherwise an assistant that mistyped a value would tell the owner nothing was saved.
 - The MCP SDK (`mcp` 2.3.0) sends only "Error executing tool search_saves" for a plain
   `ValueError`. The tool turns these filter errors into `ToolError`, so the client gets the message
-  (for example "no such project 'X'; list_projects gives the list") and can correct the call. Other
-  tools still answer with the generic message.
+  (for example "no such project 'X'; list_projects gives the list") and can correct the call. The
+  other tools do the same since [48-code-audit.md](48-code-audit.md).
 - The tool description lists every filter and says that they narrow the search itself;
   `docs/guides/mcp-clients.md` is updated.
 

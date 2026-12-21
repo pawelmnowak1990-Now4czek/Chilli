@@ -50,8 +50,8 @@ docker compose exec api python -m app.merge_duplicates --apply
 
 Not run on production as part of this change: it is the owner's call after looking at the preview.
 
-Known limit: `get_topic` lists a topic's saves without a `duplicate_of` filter, so a save already in
-a topic that the merge hides can still show in that topic until the curator rewrites it.
+A save already in a topic that the merge hides no longer shows in that topic
+(fixed later, [48-code-audit.md](48-code-audit.md)).
 
 ## X posts with only a caption
 

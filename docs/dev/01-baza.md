@@ -1,5 +1,9 @@
 # Krok 1: baza
 
+> Notatka historyczna z listopada 2026. Aktualna instrukcja: [install.md](../guides/install.md).
+> Dziś zmiany w `db/schema.sql` trafiają do bazy same przy starcie serwisu, więc nie
+> trzeba kasować wolumenów (`down -v` usuwa wszystkie zapisy).
+
 Co powstało:
 
 - `db/schema.sql`: tabela `saves` z pgvector (bez zmian poza usunięciem zbędnego `pgcrypto`:

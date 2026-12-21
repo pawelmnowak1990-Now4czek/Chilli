@@ -1,5 +1,9 @@
 # Wdrożenie na VPS (<server>)
 
+> Notatka historyczna z listopada 2026. Aktualna instrukcja: [install.md](../guides/install.md).
+> Dziś zmiany w `db/schema.sql` trafiają do bazy same przy starcie serwisu, a plik nginx
+> powstaje z `deploy/nginx/chilli.conf.template`.
+
 Jednorazowe przygotowanie serwera i pierwsze uruchomienie Chilli. Kolejność ma znaczenie.
 Drugiego pipeline'u ani istniejących stron nginx nie ruszamy.
 

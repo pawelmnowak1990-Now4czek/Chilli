@@ -26,6 +26,9 @@ that failed before it.
 - **A U+0000 character in a text or page made the save fail.**
 - **Backups were readable by every user of the server** (`deploy/backup.sh`, now mode 600). Files made
   before keep their old mode: `chmod 600 /opt/chilli-backups/*`.
+- **The prompt in `install-with-ai.md` told the assistant to replace a leaked `POSTGRES_PASSWORD` in `.env`
+  only**, which locks Chilli out of its database. The install guides also list the time zone and topic
+  notes questions, and no longer promise HEIC photos.
 - A feed that is down logs one line instead of a traceback; `setup.sh --help` shows its whole text; stale
   statements in the README and the install guide.
 

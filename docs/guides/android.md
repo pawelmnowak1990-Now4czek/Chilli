@@ -54,7 +54,8 @@ In HTTP Shortcuts: **+** → **Regular Shortcut**. Name it **Chilli: screenshot*
 6. Save (the check mark at the top).
 
 How it works: a shortcut with a file parameter accepts files from the share sheet. Android shares the
-screenshot as a PNG or JPEG, which Chilli accepts (also WebP and HEIC, up to 15 MB by default).
+screenshot as a PNG or JPEG, which Chilli reads (also WebP, up to 15 MB by default). HEIC photos from
+the gallery are accepted but cannot be read yet: the save ends with an error.
 
 ### Use it
 
