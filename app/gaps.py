@@ -177,7 +177,9 @@ def match_new_save(conn: psycopg.Connection, save_id: UUID, max_distance: float)
 
     The save's embedding is a "passage:" vector and the gap's a "query:" vector, the same pairing as
     search and the browser extension's related saves, so the threshold is on the same scale as
-    RELATED_MAX_DISTANCE. A hidden duplicate does not count (its link already did).
+    RELATED_MAX_DISTANCE. A hidden duplicate does not count (its link already did), and neither does the
+    save the gap is about: "this save is out of date" is always close in meaning to that very save.
+    IS DISTINCT FROM is <> that also works when save_id is NULL (a gap about no save).
     """
     rows = conn.execute(
         """UPDATE knowledge_gaps g
@@ -185,6 +187,7 @@ def match_new_save(conn: psycopg.Connection, save_id: UUID, max_distance: float)
            FROM saves s
            WHERE s.id = %(save_id)s AND s.embedding IS NOT NULL AND s.duplicate_of IS NULL
              AND g.status = 'open' AND g.embedding IS NOT NULL
+             AND g.save_id IS DISTINCT FROM s.id  -- a save does not answer a gap about itself
              AND g.embedding <=> s.embedding <= %(max_distance)s
            RETURNING g.id""",
         {"save_id": save_id, "max_distance": max_distance},
@@ -223,6 +226,7 @@ def match_topic_saves(conn: psycopg.Connection, topic_id: int, max_distance: flo
                JOIN saves s ON s.id = ts.save_id
                WHERE g2.status = 'open' AND g2.embedding IS NOT NULL AND s.embedding IS NOT NULL
                  AND s.duplicate_of IS NULL
+                 AND g2.save_id IS DISTINCT FROM s.id  -- a save does not answer a gap about itself
                  AND g2.embedding <=> s.embedding <= %(max_distance)s
                ORDER BY g2.id, g2.embedding <=> s.embedding
            ) AS nearest

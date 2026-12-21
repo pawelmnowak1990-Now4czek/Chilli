@@ -175,3 +175,24 @@ def test_przetwarzanie_dopasowuje_braki(db_conn: psycopg.Connection, monkeypatch
 
     row = db_conn.execute("SELECT status, closed_by FROM knowledge_gaps WHERE id = %s", (gap["id"],)).fetchone()
     assert row == ("candidate", save_id)
+
+
+# --- A save is never the answer to a gap about itself ---
+
+
+def test_a_save_is_not_a_candidate_for_its_own_gap(db_conn: psycopg.Connection) -> None:
+    """'This save is out of date' sits next to that very save in meaning, so without the rule the save
+    came back as the suggested answer (18 of 26 candidates on a real instance)."""
+    old, newer = add_processed_save(db_conn, "stary"), add_processed_save(db_conn, "nowy")
+    set_embedding(db_conn, old, topic(0))
+    set_embedding(db_conn, newer, topic(0, tilt=0.3))
+    gaps.report_outdated(db_conn, old, "Out of date: stary", topic(0))
+
+    assert gaps.match_new_save(db_conn, old, 0.15) == []
+    db_conn.execute("INSERT INTO topics (name) VALUES ('T')")
+    db_conn.execute("INSERT INTO topic_saves (topic_id, save_id) SELECT id, %s FROM topics", (old,))
+    topic_id = db_conn.execute("SELECT id FROM topics").fetchone()[0]
+    assert gaps.match_topic_saves(db_conn, topic_id, 0.15) == []
+    # Another save close in meaning still becomes the candidate.
+    assert len(gaps.match_new_save(db_conn, newer, 0.15)) == 1
+    assert db_conn.execute("SELECT closed_by FROM knowledge_gaps").fetchone()[0] == newer
