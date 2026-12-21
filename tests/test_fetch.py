@@ -201,3 +201,30 @@ def test_strona_x_bez_posta_nie_bierze_opisu_z_meta() -> None:
     client = make_client({"x.com": httpx.Response(200, text=page_html)})
     with pytest.raises(fetch.FetchError):
         fetch.fetch("https://x.com/i/article/999", client=client)
+
+
+def test_a_page_over_the_limit_is_not_downloaded_whole() -> None:
+    """The size limit stops the download, it does not only judge a file already in memory."""
+    sent = 0
+
+    class Endless(httpx.SyncByteStream):
+        def __iter__(self):
+            nonlocal sent
+            for _ in range(60):
+                sent += 1
+                yield b"x" * 1024 * 1024
+
+    client = make_client({"example.com": httpx.Response(200, stream=Endless())})
+    with pytest.raises(fetch.FetchError, match="larger than 5 MB"):
+        fetch.fetch("https://example.com/film.mp4", client=client)
+    assert sent <= 6
+
+
+def test_page_in_another_encoding_and_compressed_is_read() -> None:
+    """The body is read in pieces: compression and the charset from the header must still work."""
+    import gzip
+
+    body = gzip.compress(ARTICLE_HTML.encode("iso-8859-2", "replace"))
+    headers = {"content-type": "text/html; charset=iso-8859-2", "content-encoding": "gzip"}
+    client = make_client({"example.com": httpx.Response(200, content=body, headers=headers)})
+    assert "wybrać najnowszy rekord dla każdego" in fetch.fetch("https://example.com/sql", client=client).text

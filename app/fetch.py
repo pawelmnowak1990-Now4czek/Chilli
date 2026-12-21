@@ -16,7 +16,7 @@
 - When nothing but a link is left after fetching (e.g. a post that only points to an X article),
   we raise FetchError: an error that can be retried is better than a save described as
   "content unavailable".
-  Note: in that case the post address is sent to an external service (owner's decision, 19.11.2026).
+Note: the address of an X post is sent to these external services (owner's decision, 19.11.2026).
 """
 
 import html
@@ -135,7 +135,6 @@ def is_only_links(text: str | None) -> bool:
     return not ANY_URL.sub("", text or "").strip()
 
 
-
 def _get(client: httpx.Client, url: str) -> httpx.Response:
     """GET with redirects followed here, one hop at a time, so that every address on the way is
     checked by safe_urls before it is requested (httpx's own redirect following would skip that)."""
@@ -145,7 +144,9 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
         except safe_urls.BlockedAddress as error:
             raise FetchError(str(error)) from error
         try:
-            response = client.get(url, follow_redirects=False)
+            # stream: only the status and headers arrive here; _read_limited then reads the body.
+            with client.stream("GET", url, follow_redirects=False) as streamed:
+                response = _read_limited(streamed, url)
         except httpx.HTTPError as error:
             raise FetchError(f"{type(error).__name__}: {url}") from error
         location = response.headers.get("location")
@@ -157,9 +158,22 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
         raise FetchError(f"more than {MAX_REDIRECTS} redirects: {url}")
     if response.status_code != 200:
         raise FetchError(f"HTTP {response.status_code}: {url}")
-    if len(response.content) > MAX_BYTES:
-        raise FetchError(f"page larger than {MAX_BYTES // 1024 // 1024} MB: {url}")
     return response
+
+
+def _read_limited(streamed: httpx.Response, url: str) -> httpx.Response:
+    """The response with its body, read piece by piece and given up as soon as it passes MAX_BYTES.
+    Without this a link to a film or a disk image would first be loaded into memory whole.
+    The body of a redirect or an error is not read at all: nobody uses it."""
+    body = bytearray()
+    if streamed.status_code == 200:
+        for chunk in streamed.iter_bytes():
+            body += chunk
+            if len(body) > MAX_BYTES:
+                raise FetchError(f"page larger than {MAX_BYTES // 1024 // 1024} MB: {url}")
+    # iter_bytes has already decompressed the body, so the copy must not say it is still compressed.
+    headers = [(k, v) for k, v in streamed.headers.multi_items() if k not in ("content-encoding", "content-length", "transfer-encoding")]
+    return httpx.Response(streamed.status_code, headers=headers, content=bytes(body), request=streamed.request)
 
 
 def _extract(html_text: str, favor_recall: bool = False) -> str | None:
