@@ -2,24 +2,26 @@
 
 The address is /mcp, and access is granted by a secret in the `Authorization: Bearer <MCP_SECRET>`
 header (app/mcp_auth.py). The old /mcp/<MCP_SECRET> address still works for now; the secret must
-never reach the logs (nginx: access_log off for /mcp, uvicorn: filter in app/main.py). OAuth comes
-before sharing with other users (decision in CLAUDE.md).
+never reach the logs (nginx: access_log off for /mcp, uvicorn: filter in app/main.py). There is no
+OAuth: one instance serves one person.
 
 The tools are a thin layer over app/search.py. Database queries and the embedding model run
-synchronously, so we run them in a separate thread (`anyio.to_thread`) to avoid blocking the server.
+synchronously, so we run them in a separate thread (`_in_thread`) to avoid blocking the server.
 """
 
 import logging
 import threading
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 from uuid import UUID
 
 import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+
 from app import (
-    db, embeddings, feeds, gaps, language, processing, projects, recall, reprocess, review, saves, search, search_misses,
+    __version__, db, embeddings, feeds, gaps, language, processing, projects, recall, reprocess, review, saves, search, search_misses,
     topics,
 )
 from app.config import settings
@@ -74,7 +76,25 @@ def build_instructions(owner: str) -> str:
 
 
 # The tool descriptions below are static docstrings and say "the owner"; only the instructions are named.
-server = MCPServer(name="Chilli", instructions=build_instructions(language.owner_label(settings.owner_name)))
+server = MCPServer(
+    name="Chilli", version=__version__, instructions=build_instructions(language.owner_label(settings.owner_name))
+)
+
+# "Some type": _in_thread returns whatever the function it was given returns.
+R = TypeVar("R")
+
+
+async def _in_thread(run: Callable[[], R]) -> R:
+    """Runs a tool's synchronous work in a separate thread and passes the reason of a refusal on.
+
+    The MCP SDK sends only "Error executing tool" for a plain exception, because its text could leak
+    internals; only the text of a ToolError reaches the client. ValueError is what this code raises
+    for the client's own input (an unknown status, no such project), and FeedError for a feed address
+    that does not work: both say how to fix the call. Anything else stays hidden."""
+    try:
+        return await anyio.to_thread.run_sync(run)
+    except (ValueError, feeds.FeedError) as error:
+        raise ToolError(str(error)) from error
 
 
 @server.tool()
@@ -106,26 +126,21 @@ async def search_saves(
     min_score: lowest 1-10 score for the project (default 1); above 1 it needs project.
     days: only saves from the last days.
     since, until: only saves from this date range (YYYY-MM-DD, both days included, owner's time zone).
-    An unknown kind, source_type or project, a malformed date, or min_score without project is an error.
+    An unknown status, kind, source_type or project, a malformed date, or min_score without project is an error.
     """
 
     def run() -> list[dict[str, Any]]:
         vector = embeddings.embed_query(query)
         with db.connect() as conn:
-            try:
-                results = search.search_saves(
-                    conn, query, vector, limit=min(limit, 50), status=status, kind=kind, source_type=source_type,
-                    tag=tag, project=project, min_score=min_score, days=days, since=since, until=until,
-                )
-            except ValueError as error:
-                # The MCP SDK sends only "Error executing tool" for a plain exception (its text could
-                # leak internals). A filter error is the client's own input and says how to fix it.
-                raise ToolError(str(error)) from error
+            results = search.search_saves(
+                conn, query, vector, limit=min(limit, 50), status=status, kind=kind, source_type=source_type,
+                tag=tag, project=project, min_score=min_score, days=days, since=since, until=until,
+            )
         if settings.log_search_misses:
             _log_miss_quietly(query, vector)
         return results
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 def _log_miss_quietly(query: str, vector: list[float]) -> None:
@@ -150,9 +165,9 @@ async def get_save(save_id: str) -> dict[str, Any]:
                 row["projects"] = projects.ratings_for_save(conn, UUID(save_id))
             return row
 
-    row = await anyio.to_thread.run_sync(run)
+    row = await _in_thread(run)
     if row is None:
-        raise ValueError(f"no save {save_id}")
+        raise ToolError(f"no save {save_id}")
     return row
 
 
@@ -170,7 +185,7 @@ async def list_recent(days: int = 7, status: str | None = None, limit: int = 20)
         with db.connect() as conn:
             return search.list_recent(conn, days=days, status=status, limit=min(limit, 100))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -186,8 +201,8 @@ async def set_status(save_id: str, status: str, note: str | None = None) -> dict
         with db.connect() as conn:
             return search.set_status(conn, UUID(save_id), status, note)
 
-    if not await anyio.to_thread.run_sync(run):
-        raise ValueError(f"no save {save_id}")
+    if not await _in_thread(run):
+        raise ToolError(f"no save {save_id}")
     return {"id": save_id, "status": status}
 
 
@@ -200,7 +215,7 @@ async def list_projects(only_active: bool = False) -> list[dict[str, Any]]:
         with db.connect() as conn:
             return projects.list_projects(conn, only_active=only_active)
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -225,7 +240,7 @@ async def upsert_project(
         with db.connect() as conn:
             return projects.upsert_project(conn, name, description, active, own_sites)
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -249,7 +264,7 @@ async def top_saves(
                 conn, project=project, days=days, min_score=min_score, limit=min(limit, 100), include_own=include_own
             )
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -264,7 +279,7 @@ async def from_archive(limit: int = 2) -> list[dict[str, Any]]:
         with db.connect() as conn:
             return recall.from_archive(conn, limit=min(limit, 5))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -277,7 +292,7 @@ async def remind_save(save_id: str, days: int = 7) -> dict[str, Any]:
         with db.connect() as conn:
             return recall.set_reminder(conn, UUID(save_id), days)
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -289,7 +304,7 @@ async def due_reminders(limit: int = 20) -> list[dict[str, Any]]:
         with db.connect() as conn:
             return recall.due_reminders(conn, limit=min(limit, 50))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -301,7 +316,7 @@ async def add_feed(url: str) -> dict[str, Any]:
         with db.connect() as conn:
             return feeds.add_feed(conn, url)
 
-    feed = await anyio.to_thread.run_sync(run)
+    feed = await _in_thread(run)
     # Rating (paid Claude calls) runs in the background so the response comes right away.
     threading.Thread(target=feeds.poll_one_in_own_connection, args=(feed["id"],), daemon=True).start()
     return feed
@@ -316,7 +331,7 @@ async def list_feeds() -> list[dict[str, Any]]:
         with db.connect() as conn:
             return feeds.list_feeds(conn)
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -327,7 +342,7 @@ async def set_feed_active(url: str, active: bool) -> dict[str, Any]:
         with db.connect() as conn:
             return feeds.set_active(conn, url, active)
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -340,7 +355,7 @@ async def feed_highlights(days: int = 1, min_score: int = 7, limit: int = 10) ->
         with db.connect() as conn:
             return feeds.highlights(conn, days=days, min_score=min_score, limit=min(limit, 50))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -352,7 +367,7 @@ async def save_feed_entry(entry_id: int) -> dict[str, Any]:
         with db.connect() as conn:
             return feeds.save_entry(conn, entry_id)
 
-    save_id = await anyio.to_thread.run_sync(run)
+    save_id = await _in_thread(run)
     threading.Thread(target=processing.process_save, args=(save_id,), daemon=True).start()
     return {"entry_id": entry_id, "save_id": str(save_id)}
 
@@ -369,7 +384,7 @@ async def list_failed_saves(limit: int = 20) -> list[dict[str, Any]]:
         with db.connect() as conn:
             return saves.list_failed(conn, limit=min(limit, 100))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -386,10 +401,8 @@ async def retry_save(save_id: str) -> dict[str, Any]:
                 return None
             return saves.retry_refusal(conn, UUID(save_id))
 
-    refusal = await anyio.to_thread.run_sync(run)
+    refusal = await _in_thread(run)
     if refusal is not None:
-        # ToolError, not ValueError: the MCP library passes only a ToolError's text on to the client
-        # (any other exception becomes a generic "Error executing tool"), and the reason matters here.
         raise ToolError(refusal)
     # Processing calls the model and the network; like save_feed_entry it runs in a background
     # thread so the answer comes right away. process_save never raises: a new failure lands in `error`.
@@ -419,7 +432,7 @@ async def review_queue(limit: int = 10) -> dict[str, Any]:
         with db.connect() as conn:
             return review.review_queue(conn, limit=min(limit, 50))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -447,7 +460,7 @@ async def report_gap(
         with db.connect() as conn:
             return gaps.report_gap(conn, question, vector, kind, context, suggestion, save_id, project)
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -464,7 +477,7 @@ async def list_gaps(status: str | None = "open", project: str | None = None, lim
         with db.connect() as conn:
             return gaps.list_gaps(conn, status=status, project=project, limit=min(limit, 100))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -479,7 +492,7 @@ async def resolve_gap(gap_id: int, status: str, save_id: str | None = None) -> d
         with db.connect() as conn:
             return gaps.resolve_gap(conn, gap_id, status, save_id)
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -490,7 +503,7 @@ async def list_topics(limit: int = 30) -> list[dict[str, Any]]:
         with db.connect() as conn:
             return topics.list_topics(conn, limit=min(limit, 100))
 
-    return await anyio.to_thread.run_sync(run)
+    return await _in_thread(run)
 
 
 @server.tool()
@@ -502,9 +515,9 @@ async def get_topic(name: str) -> dict[str, Any]:
         with db.connect() as conn:
             return topics.get_topic(conn, name)
 
-    topic = await anyio.to_thread.run_sync(run)
+    topic = await _in_thread(run)
     if topic is None:
-        raise ValueError(f"no topic {name!r} (see list_topics)")
+        raise ToolError(f"no topic {name!r} (see list_topics)")
     return topic
 
 

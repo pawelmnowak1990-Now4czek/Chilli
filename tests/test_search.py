@@ -214,3 +214,12 @@ def test_rodzaje_zgodne_z_modelem() -> None:
     from app import vision
 
     assert search.KINDS == vision.Kind.__args__  # type: ignore[attr-defined]
+
+
+def test_unknown_status_is_an_error_not_an_empty_list(db_conn: psycopg.Connection) -> None:
+    """The stored statuses are Polish: status="new" would otherwise look like "nothing was saved"."""
+    insert(db_conn, "a", "a", vec(0))
+    with pytest.raises(ValueError, match="unknown status 'new'"):
+        search.search_saves(db_conn, "a", vec(0), status="new")
+    with pytest.raises(ValueError, match="unknown status 'new'"):
+        search.list_recent(db_conn, status="new")

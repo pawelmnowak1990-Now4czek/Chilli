@@ -62,6 +62,7 @@ def search_saves(
     days: only saves from the last `days` days; since/until: ISO dates (YYYY-MM-DD), both inclusive,
     counted as calendar days in the owner's time zone. Bad filter values raise ValueError.
     """
+    _check_status(status)
     params = _filter_params(conn, kind, source_type, tag, project, min_score, days, since, until)
     vector_text = "[" + ",".join(str(x) for x in query_vector) + "]"
     # eligible: the visible saves that pass every filter. Both lists are cut to it before their
@@ -126,6 +127,13 @@ def search_saves(
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(sql, params)
         return [_jsonable(row) for row in cur.fetchall()]
+
+
+def _check_status(status: str | None) -> None:
+    """An unknown status is an error, not an empty result: the stored values are Polish, so an
+    assistant that filters by "new" would otherwise tell the owner that nothing was saved."""
+    if status is not None and status not in STATUSES:
+        raise ValueError(f"unknown status {status!r}; allowed: {', '.join(STATUSES)}")
 
 
 def _filter_params(
@@ -205,6 +213,7 @@ def list_recent(
     conn: psycopg.Connection, days: int = 7, status: str | None = None, limit: int = 20
 ) -> list[dict[str, Any]]:
     """Saves from the last `days` days, newest first."""
+    _check_status(status)
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             f"""SELECT {LIST_COLUMNS} FROM saves s
@@ -224,8 +233,7 @@ def set_status(conn: psycopg.Connection, save_id: UUID, status: str, note: str |
     A status change clears the reminder (app/recall.py) when its date has already passed (the owner
     reacted to the reminder) or when the save is used or archived. A reminder for the future
     stays on a plain 'przejrzany': the AI often changes the status in passing."""
-    if status not in STATUSES:
-        raise ValueError(f"unknown status {status!r}; allowed: {', '.join(STATUSES)}")
+    _check_status(status)
     result = conn.execute(
         """UPDATE saves SET status = %(status)s, note = coalesce(%(note)s, note),
                remind_at = CASE

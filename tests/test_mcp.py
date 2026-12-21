@@ -480,3 +480,39 @@ def test_topics_through_mcp(mcp: TestClient, db_conn: psycopg.Connection) -> Non
     assert "Water daily." in text and "Tomatoes in pots" in text
     assert call(mcp, "get_topic", {"name": "nope"}).get("isError") is True
     assert "Balcony garden" in json.dumps(call(mcp, "get_save", {"save_id": save_id}))
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "message"),
+    [
+        ("set_status", {"save_id": "00000000-0000-0000-0000-000000000000", "status": "done"}, "unknown status 'done'"),
+        ("get_save", {"save_id": "00000000-0000-0000-0000-000000000000"}, "no save 0000"),
+        ("list_recent", {"status": "new"}, "unknown status 'new'"),
+        ("top_saves", {"project": "Nope"}, "no such project 'Nope'"),
+        ("report_gap", {"question": "x", "kind": "odd"}, "kind must be one of"),
+        ("resolve_gap", {"gap_id": 999, "status": "closed"}, "no gap 999"),
+        ("save_feed_entry", {"entry_id": 999}, "no entry 999"),
+        ("remind_save", {"save_id": "00000000-0000-0000-0000-000000000000", "days": 999}, "days must be between"),
+        ("get_topic", {"name": "Nope"}, "no topic 'Nope'"),
+    ],
+)
+def test_the_reason_of_an_error_reaches_the_assistant(
+    mcp: TestClient, tool: str, arguments: dict[str, Any], message: str
+) -> None:
+    """The SDK hides the text of ordinary exceptions; without the reason an assistant cannot fix its call."""
+    initialize(mcp)
+    result = rpc(mcp, "tools/call", {"name": tool, "arguments": arguments}).json()["result"]
+    assert result["isError"] is True
+    assert message in result["content"][0]["text"]
+
+
+def test_a_page_that_is_not_a_feed_says_so(mcp: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import feeds
+
+    def refuse(conn: object, url: str) -> None:
+        raise feeds.FeedError(f"not an RSS/Atom feed: {url}")
+
+    monkeypatch.setattr(feeds, "add_feed", refuse)
+    initialize(mcp)
+    result = rpc(mcp, "tools/call", {"name": "add_feed", "arguments": {"url": "https://a.pl"}}).json()["result"]
+    assert result["isError"] is True and "not an RSS/Atom feed" in result["content"][0]["text"]
