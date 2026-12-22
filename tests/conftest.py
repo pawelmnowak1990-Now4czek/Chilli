@@ -80,3 +80,23 @@ def public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     from app import safe_urls
 
     monkeypatch.setattr(safe_urls, "resolve", lambda host: ["93.184.216.34"])
+
+
+@pytest.fixture(scope="session")
+def mcp_client(database_url: str) -> Iterator[TestClient]:
+    """One client for the whole test run: the MCP session manager can be started only once per process
+    (just like on the server, where the lifespan starts once), so every file that talks to the MCP server
+    shares it."""
+    settings.database_url = database_url
+    from app.main import app
+
+    with TestClient(app) as client:  # `with` runs the lifespan (the MCP session manager)
+        yield client
+
+
+@pytest.fixture
+def mcp(mcp_client: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    from app import embeddings
+
+    monkeypatch.setattr(embeddings, "embed_query", lambda text: [0.1] * 384)
+    return mcp_client

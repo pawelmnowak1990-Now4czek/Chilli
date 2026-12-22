@@ -3,7 +3,6 @@
 import json
 import logging
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import psycopg
@@ -20,23 +19,6 @@ TOOLS = {"search_saves", "get_save", "list_recent", "set_status", "list_projects
          "review_queue"}
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-
-
-@pytest.fixture(scope="module")
-def mcp_client(database_url: str) -> Iterator[TestClient]:
-    """One client for the whole file: the MCP session manager can be started only once per process
-    (just like on the server, where the lifespan starts once)."""
-    settings.database_url = database_url
-    from app.main import app
-
-    with TestClient(app) as client:  # `with` runs the lifespan (the MCP session manager)
-        yield client
-
-
-@pytest.fixture
-def mcp(mcp_client: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    monkeypatch.setattr(embeddings, "embed_query", lambda text: [0.1] * 384)
-    return mcp_client
 
 
 def rpc(client: TestClient, method: str, params: dict[str, Any] | None = None, path: str | None = None) -> Any:

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from app import db, doctor, search, tool_usage
 from app.config import settings
 from app.doctor import OK, WARN
-from tests.test_mcp import initialize, mcp, mcp_client, rpc  # noqa: F401 - pytest fixtures
+from tests.test_mcp import initialize, rpc
 
 
 def call(client: TestClient, tool: str, **arguments: Any) -> dict[str, Any]:
@@ -39,7 +39,7 @@ def log(conn: psycopg.Connection) -> list[tuple[Any, ...]]:
 # --- tool calls -------------------------------------------------------------------------------
 
 
-def test_each_tool_call_is_counted(mcp: TestClient, db_conn: psycopg.Connection) -> None:  # noqa: F811
+def test_each_tool_call_is_counted(mcp: TestClient, db_conn: psycopg.Connection) -> None:
     call(mcp, "list_recent")
     call(mcp, "list_recent", days=3)
     call(mcp, "list_projects")
@@ -47,26 +47,26 @@ def test_each_tool_call_is_counted(mcp: TestClient, db_conn: psycopg.Connection)
     assert db_conn.execute("SELECT DISTINCT day FROM tool_calls").fetchall() == [(tool_usage.today(),)]
 
 
-def test_connecting_and_listing_tools_is_not_use(mcp: TestClient, db_conn: psycopg.Connection) -> None:  # noqa: F811
+def test_connecting_and_listing_tools_is_not_use(mcp: TestClient, db_conn: psycopg.Connection) -> None:
     initialize(mcp)
     rpc(mcp, "tools/list")
     assert counted(db_conn) == []
 
 
-def test_a_refused_call_counts_as_failed_and_keeps_its_message(mcp: TestClient, db_conn: psycopg.Connection) -> None:  # noqa: F811
+def test_a_refused_call_counts_as_failed_and_keeps_its_message(mcp: TestClient, db_conn: psycopg.Connection) -> None:
     result = call(mcp, "list_recent", status="new")["result"]
     assert result["isError"] is True and "unknown status 'new'" in result["content"][0]["text"]
     assert counted(db_conn) == [("list_recent", 1, 1)]
 
 
-def test_an_invented_tool_name_makes_no_row_of_its_own(mcp: TestClient, db_conn: psycopg.Connection) -> None:  # noqa: F811
+def test_an_invented_tool_name_makes_no_row_of_its_own(mcp: TestClient, db_conn: psycopg.Connection) -> None:
     call(mcp, "drop_everything")
     call(mcp, "something_else")
     assert counted(db_conn) == [("unknown", 2, 2)]
 
 
 def test_a_broken_counter_does_not_break_the_tool(
-    mcp: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+    mcp: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     @contextmanager
     def broken():
@@ -93,9 +93,11 @@ def test_client_name(user_agent: str | None, client: str) -> None:
     assert tool_usage.client_name(user_agent) == client
 
 
-def test_clients_are_counted_apart(mcp: TestClient, db_conn: psycopg.Connection) -> None:  # noqa: F811
+def test_clients_are_counted_apart(
+    mcp: TestClient, db_conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
     for agent in ("one/1.0", "two/9"):
-        mcp.headers["User-Agent"] = agent
+        monkeypatch.setitem(mcp.headers, "User-Agent", agent)  # the client is shared, so put it back
         call(mcp, "list_projects")
     assert db_conn.execute("SELECT client, calls FROM tool_calls ORDER BY client").fetchall() == [("one", 1), ("two", 1)]
 
