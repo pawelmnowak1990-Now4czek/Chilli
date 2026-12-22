@@ -22,7 +22,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from app import (
     __version__, db, embeddings, feeds, gaps, language, processing, projects, recall, reprocess, review, saves, search, search_misses,
-    topics,
+    tool_usage, topics,
 )
 from app.config import settings
 from app.mcp_auth import MCP_PATH, McpAuth
@@ -77,7 +77,9 @@ def build_instructions(owner: str) -> str:
 
 # The tool descriptions below are static docstrings and say "the owner"; only the instructions are named.
 server = MCPServer(
-    name="Chilli", version=__version__, instructions=build_instructions(language.owner_label(settings.owner_name))
+    name="Chilli", version=__version__, instructions=build_instructions(language.owner_label(settings.owner_name)),
+    # Counts tool calls (app/tool_usage.py). The lambda runs at the first call, when all tools below exist.
+    middleware=[tool_usage.CountToolCalls(lambda: server.list_tools())],
 )
 
 # "Some type": _in_thread returns whatever the function it was given returns.

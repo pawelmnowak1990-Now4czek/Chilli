@@ -139,6 +139,9 @@ Failed calls are counted too and shown in brackets. The same numbers by day, str
 echo "select day, source, calls, failed from llm_calls order by day desc, source limit 50" | docker compose exec -T db psql -U chilli -d chilli
 ```
 
+The `assistant tool calls (7 days)` line shows how often AI assistants used Chilli over MCP, per tool.
+Only the tool names, the client program and the counts are stored, never the questions.
+
 ## Try it with demo data
 
 A fresh instance is empty. To see search, ratings per project, "from the archive" and reminders

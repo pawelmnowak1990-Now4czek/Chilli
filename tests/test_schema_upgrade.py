@@ -78,3 +78,19 @@ def test_upgrade_adds_llm_calls_and_counts(mvp_database: str) -> None:
     with psycopg.connect(mvp_database) as conn:
         assert conn.execute("SELECT source, calls, failed FROM llm_calls").fetchall() == [("rss", 2, 1)]
         assert conn.execute("SELECT title FROM saves").fetchall() == [("stary",)]
+
+
+def test_upgrade_adds_the_recall_tables(mvp_database: str) -> None:
+    """tool_calls and status_log on an existing database; a later restart keeps their rows."""
+    from app import search, tool_usage
+
+    db.apply_schema()
+    tool_usage.record("search_saves", "", failed=False)
+    with psycopg.connect(mvp_database) as conn:
+        save_id = conn.execute("SELECT id FROM saves").fetchone()[0]
+        assert search.set_status(conn, save_id, "przejrzany")
+    db.apply_schema()
+
+    with psycopg.connect(mvp_database) as conn:
+        assert conn.execute("SELECT tool, calls FROM tool_calls").fetchall() == [("search_saves", 1)]
+        assert conn.execute("SELECT old_status, new_status FROM status_log").fetchall() == [("nowy", "przejrzany")]

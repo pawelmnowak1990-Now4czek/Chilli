@@ -323,3 +323,29 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     failed  integer NOT NULL DEFAULT 0,
     PRIMARY KEY (day, source)
 );
+
+-- Is recall used? Calls of the MCP tools per day, tool and client program (app/tool_usage.py).
+-- Only names and numbers: no questions, arguments or answers. day is the owner's day (TIMEZONE),
+-- client is the program name from the User-Agent header ('' when there is none), failed counts the
+-- refused calls and is included in calls. Read with:
+--   SELECT tool, sum(calls) FROM tool_calls WHERE day > current_date - 14 GROUP BY tool ORDER BY 2 DESC;
+CREATE TABLE IF NOT EXISTS tool_calls (
+    day     date    NOT NULL,
+    tool    text    NOT NULL,
+    client  text    NOT NULL DEFAULT '',
+    calls   integer NOT NULL DEFAULT 0,
+    failed  integer NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, tool, client)
+);
+
+-- Every change of a save's status (app/search.py set_status). saves.status holds only the current
+-- value; this shows when the owner decided. A log and not a "changed at" column, because the question
+-- "was a save decided on within 14 days" needs the first decision, which a second one would overwrite.
+CREATE TABLE IF NOT EXISTS status_log (
+    id          bigserial   PRIMARY KEY,
+    save_id     uuid        NOT NULL REFERENCES saves (id) ON DELETE CASCADE,
+    changed_at  timestamptz NOT NULL DEFAULT now(),
+    old_status  text        NOT NULL,
+    new_status  text        NOT NULL
+);
+CREATE INDEX IF NOT EXISTS status_log_save_idx ON status_log (save_id, changed_at);

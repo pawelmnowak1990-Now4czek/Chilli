@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
-from app import language, llm_usage
+from app import language, llm_usage, tool_usage
 from app.config import Settings, settings
 from app.llm import LLMProvider, TextPart, factory
 
@@ -228,6 +228,21 @@ def check_llm_usage(connect: Callable[[], AbstractContextManager[Any]]) -> Resul
     return Result(OK, name, f"{total} in total: " + ", ".join(parts))
 
 
+def check_tool_usage(connect: Callable[[], AbstractContextManager[Any]]) -> Result:
+    """How often AI assistants used the MCP tools in the last 7 days (table tool_calls). Informational:
+    saving without anybody asking is a sign that recall does not work."""
+    name = f"assistant tool calls ({tool_usage.SUMMARY_DAYS} days)"
+    try:
+        with connect() as conn:
+            rows = tool_usage.summary(conn)
+    except Exception as error:
+        return Result(WARN, name, f"cannot read tool_calls: {type(error).__name__}: {error}")
+    if not rows:
+        return Result(OK, name, "none counted yet")
+    parts = [f"{tool} {calls}" + (f" ({failed} failed)" if failed else "") for tool, calls, failed in rows]
+    return Result(OK, name, f"{sum(calls for _tool, calls, _failed in rows)} in total: " + ", ".join(parts))
+
+
 def _ago(seconds: int) -> str:
     if seconds < 3600:
         return f"{max(seconds, 0) // 60} min"
@@ -248,6 +263,7 @@ def run_all(no_llm: bool = False) -> list[Result]:
     results.extend(check_database(db.connect))
     results.append(check_curator(settings, db.connect))
     results.append(check_llm_usage(db.connect))
+    results.append(check_tool_usage(db.connect))
     results.append(check_embeddings(embeddings.embed_query))
     if no_llm:
         results.append(Result(WARN, "model call", "skipped (--no-llm)"))

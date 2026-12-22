@@ -232,15 +232,27 @@ def set_status(conn: psycopg.Connection, save_id: UUID, status: str, note: str |
 
     A status change clears the reminder (app/recall.py) when its date has already passed (the owner
     reacted to the reminder) or when the save is used or archived. A reminder for the future
-    stays on a plain 'przejrzany': the AI often changes the status in passing."""
+    stays on a plain 'przejrzany': the AI often changes the status in passing.
+
+    A real change also adds a row to status_log, so it is known when the decision was made."""
     _check_status(status)
-    result = conn.execute(
-        """UPDATE saves SET status = %(status)s, note = coalesce(%(note)s, note),
-               remind_at = CASE
-                   WHEN %(status)s IN ('wykorzystany', 'archiwum')
-                     OR remind_at <= (now() AT TIME ZONE %(tz)s)::date THEN NULL
-                   ELSE remind_at END
-           WHERE id = %(id)s""",
-        {"status": status, "note": note, "id": save_id, "tz": settings.timezone},
-    )
-    return result.rowcount == 1
+    with conn.transaction():  # the change and its log row: both or neither
+        # FOR UPDATE: a second change of the same save waits here, so each one logs the right old status.
+        row = conn.execute("SELECT status FROM saves WHERE id = %s FOR UPDATE", (save_id,)).fetchone()
+        if row is None:
+            return False
+        conn.execute(
+            """UPDATE saves SET status = %(status)s, note = coalesce(%(note)s, note),
+                   remind_at = CASE
+                       WHEN %(status)s IN ('wykorzystany', 'archiwum')
+                         OR remind_at <= (now() AT TIME ZONE %(tz)s)::date THEN NULL
+                       ELSE remind_at END
+               WHERE id = %(id)s""",
+            {"status": status, "note": note, "id": save_id, "tz": settings.timezone},
+        )
+        if row[0] != status:
+            conn.execute(
+                "INSERT INTO status_log (save_id, old_status, new_status) VALUES (%s, %s, %s)",
+                (save_id, row[0], status),
+            )
+    return True
