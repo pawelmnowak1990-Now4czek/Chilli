@@ -32,6 +32,7 @@ from psycopg.types.json import Jsonb
 
 from app import db, fetch, projects, relevance, saves
 from app.config import settings
+from app.llm import LLMRefusal
 from app.search import _jsonable
 
 log = logging.getLogger(__name__)
@@ -43,6 +44,12 @@ MAX_NEW_PER_POLL = 20
 # We trim the entry description: it is enough for rating, and some feeds put the whole article here.
 MAX_SUMMARY_CHARS = 3000
 HIGHLIGHT_MIN_SCORE = 7
+# When rating fails (no credit on the key, the model's server is down), entries wait for the next poll.
+# After this many failures in a row the rest of the feed is not tried: it would fail the same way.
+MAX_FAILURES_IN_A_ROW = 3
+# An entry that still cannot be rated this many days after it arrived is given up on, so an entry
+# that always fails does not come back forever.
+RETRY_DAYS = 3
 
 Downloader = Callable[[str], bytes]
 Rater = Callable[[str, str, list[str], str, list[relevance.Project]], list[relevance.Rating]]
@@ -145,26 +152,39 @@ def add_feed(conn: psycopg.Connection, url: str, download: Downloader = download
 
 def rate_pending(conn: psycopg.Connection, feed_id: int | None = None, rate: Rater = rate_entry) -> int:
     """Rates entries waiting for a rating. Without active projects it does nothing (entries wait).
-    Returns the number of rated entries."""
+    Returns the number of rated entries.
+
+    A refusal is the model's answer about this one entry: it is marked as seen, without a rating. Any
+    other error says nothing about the entry, so the entry keeps waiting (rated_at stays NULL). The kind
+    of error is no help here: an empty account and a malformed request can both arrive as HTTP 400."""
     active = projects.active_projects(conn)
     if not active:
         return 0
     names = {p.id: p.name for p in active}
     pending = conn.execute(
-        """SELECT id, coalesce(title, ''), summary FROM feed_entries
+        """SELECT id, coalesce(title, ''), summary, created_at < now() - make_interval(days => %s)
+           FROM feed_entries
            WHERE rated_at IS NULL AND (%s::int IS NULL OR feed_id = %s)
            ORDER BY id""",
-        (feed_id, feed_id),
+        (RETRY_DAYS, feed_id, feed_id),
     ).fetchall()
-    for entry_id, title, summary in pending:
+    rated = failures = 0
+    for entry_id, title, summary, too_old in pending:
         try:
             ratings = rate(title, summary, [], summary, active)
-        except Exception:
-            # One bad entry (model refusal, API error) must not block the queue: we mark it
-            # as seen without a rating, otherwise it would be first in the queue on every poll.
-            log.exception("failed to rate feed entry %s", entry_id)
-            conn.execute("UPDATE feed_entries SET rated_at = now() WHERE id = %s", (entry_id,))
+        except Exception as error:
+            if isinstance(error, LLMRefusal) or too_old:
+                log.warning("feed entry %s skipped, it cannot be rated: %s", entry_id, type(error).__name__)
+                conn.execute("UPDATE feed_entries SET rated_at = now() WHERE id = %s", (entry_id,))
+            else:
+                log.exception("failed to rate feed entry %s, it waits for the next poll", entry_id)
+            failures = 0 if isinstance(error, LLMRefusal) else failures + 1
+            if failures == MAX_FAILURES_IN_A_ROW:
+                log.warning("rating stopped after %s failures in a row, the rest waits", failures)
+                break
             continue
+        failures = 0
+        rated += 1
         listed = sorted(
             ({"project": names[r.project_id], "score": r.score, "reason": r.reason} for r in ratings),
             key=lambda r: -r["score"],
@@ -173,7 +193,7 @@ def rate_pending(conn: psycopg.Connection, feed_id: int | None = None, rate: Rat
             "UPDATE feed_entries SET rated_at = now(), best_score = %s, ratings = %s WHERE id = %s",
             (listed[0]["score"] if listed else None, Jsonb(listed), entry_id),
         )
-    return len(pending)
+    return rated
 
 
 def poll_feed(
@@ -238,8 +258,9 @@ def highlights(
     limit: int = 10,
     include_own: bool = False,
 ) -> list[dict[str, Any]]:
-    """Highly rated entries that Chilli saw in the last `days` days and that the owner has not
-    saved yet. Highest rating first. Entries from the owner's own sites (app/own_sites.py), such as
+    """Highly rated entries that Chilli rated in the last `days` days and that the owner has not
+    saved yet. Counted from the rating, not from the arrival: an entry that waited for the model to
+    come back would otherwise never be shown. Highest rating first. Entries from the owner's own sites (app/own_sites.py), such as
     the changelog of their own product, are skipped unless `include_own`: they are not news to the owner."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
@@ -248,7 +269,7 @@ def highlights(
                FROM feed_entries e JOIN feeds f ON f.id = e.feed_id
                WHERE e.save_id IS NULL
                  AND e.best_score >= %(min_score)s
-                 AND e.created_at >= now() - make_interval(days => %(days)s)
+                 AND e.rated_at >= now() - make_interval(days => %(days)s)
                  AND (%(include_own)s OR own_project(e.url) IS NULL)
                ORDER BY e.best_score DESC, e.published_at DESC NULLS LAST
                LIMIT %(limit)s""",

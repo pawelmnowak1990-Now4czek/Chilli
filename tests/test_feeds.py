@@ -6,6 +6,7 @@ import psycopg
 import pytest
 
 from app import feeds, projects
+from app.llm import LLMRefusal
 from app.relevance import Project, Rating
 
 FEED_URL = "https://blog.example.com/feed.xml"
@@ -78,7 +79,7 @@ def test_wyroznione_tylko_7_plus_z_ostatnich_dni(db_conn: psycopg.Connection, ga
     assert entry["summary"] == "Opis SQL okna"  # without HTML
     assert entry["best_score"] == 9 and entry["ratings"][0]["project"] == "Garden BI"
 
-    db_conn.execute("UPDATE feed_entries SET created_at = now() - interval '3 days'")
+    db_conn.execute("UPDATE feed_entries SET rated_at = now() - interval '3 days'")
     assert feeds.highlights(db_conn, days=1) == []
 
 
@@ -138,19 +139,53 @@ def test_wstrzymany_kanal_nie_jest_pobierany(db_conn: psycopg.Connection, garden
     assert len(feeds.list_feeds(db_conn)) == 1
 
 
-def test_blad_oceny_jednego_wpisu_nie_blokuje_reszty(db_conn: psycopg.Connection, garden_bi: int) -> None:
+def test_a_refused_entry_does_not_block_the_rest(db_conn: psycopg.Connection, garden_bi: int) -> None:
     items = [("a", "SQL zepsuty"), ("b", "SQL okna")]
     feed = feeds.add_feed(db_conn, FEED_URL, download=lambda url: rss(items))
     good = FakeRate()
 
     def flaky(title: str, *args: Any) -> list[Rating]:
         if title == "SQL zepsuty":
-            raise RuntimeError("odmowa modelu")
+            raise LLMRefusal("the model refused")
         return good(title, *args)
 
     feeds.poll_feed(db_conn, feed["id"], download=lambda url: rss(items), rate=flaky)
     assert [e["title"] for e in feeds.highlights(db_conn)] == ["SQL okna"]
     assert db_conn.execute("SELECT count(*) FROM feed_entries WHERE rated_at IS NULL").fetchone() == (0,)
+
+
+def test_entries_wait_when_the_model_is_down(db_conn: psycopg.Connection, garden_bi: int) -> None:
+    """No credit on the key or a dead model server used to mark every entry as seen, so they were lost."""
+    items = [(key, f"SQL {key}") for key in "abcde"]
+    feed = feeds.add_feed(db_conn, FEED_URL, download=lambda url: rss(items))
+    calls: list[str] = []
+
+    def down(title: str, *args: Any) -> list[Rating]:
+        calls.append(title)
+        raise RuntimeError("credit balance is too low")
+
+    feeds.poll_feed(db_conn, feed["id"], download=lambda url: rss(items), rate=down)
+    assert len(calls) == feeds.MAX_FAILURES_IN_A_ROW  # the rest would fail the same way
+    assert db_conn.execute("SELECT count(*) FROM feed_entries WHERE rated_at IS NULL").fetchone() == (5,)
+
+    # Two days later the model works again: the entries are rated and shown, although they arrived earlier.
+    db_conn.execute("UPDATE feed_entries SET created_at = now() - interval '2 days'")
+    feeds.poll_feed(db_conn, feed["id"], download=lambda url: rss(items), rate=FakeRate())
+    assert len(feeds.highlights(db_conn, days=1)) == 5
+
+
+def test_an_entry_that_always_fails_is_given_up_after_a_few_days(db_conn: psycopg.Connection, garden_bi: int) -> None:
+    items = [("a", "SQL okna")]
+    feed = feeds.add_feed(db_conn, FEED_URL, download=lambda url: rss(items))
+
+    def down(*args: Any) -> list[Rating]:
+        raise RuntimeError("HTTP 400")
+
+    assert feeds.rate_pending(db_conn, feed["id"], down) == 0
+    assert db_conn.execute("SELECT rated_at IS NULL FROM feed_entries").fetchone() == (True,)
+    db_conn.execute("UPDATE feed_entries SET created_at = now() - make_interval(days => %s)", (feeds.RETRY_DAYS + 1,))
+    feeds.rate_pending(db_conn, feed["id"], down)
+    assert db_conn.execute("SELECT rated_at IS NULL FROM feed_entries").fetchone() == (False,)
 
 
 def test_poll_in_own_connection_logs_errors_instead_of_raising(
