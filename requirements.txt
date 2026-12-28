@@ -7,6 +7,7 @@ python-multipart   # FastAPI needs it to read forms with a file (screenshot)
 anthropic         # Claude API client (provider anthropic, app/llm/)
 openai            # client for OpenAI-compatible APIs (OpenAI, OpenRouter, Gemini, Ollama, LM Studio, vLLM)
 pillow            # downscaling images
+pillow-heif       # reading HEIC, the format of iPhone photos (its wheels bundle GPLv2 libraries)
 fastembed         # local embeddings (ONNX, no PyTorch)
 httpx             # fetching pages behind links
 trafilatura       # extracting article text from HTML

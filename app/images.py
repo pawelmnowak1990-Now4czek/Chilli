@@ -6,9 +6,14 @@ WebP at quality 80 is usually 5-10 times smaller than a PNG from the iPhone, and
 
 from pathlib import Path
 
+import pillow_heif
 from PIL import Image, ImageOps
 
 from app.config import settings
+
+# Pillow cannot read HEIC, the format of iPhone photos, by itself; this adds it to Image.open.
+# Thumbnails, depth maps and other extra pictures in the file are not needed, so they are not read.
+pillow_heif.register_heif_opener(thumbnails=False, depth_images=False, aux_images=False)
 
 
 def shrink_to_webp(source: Path, target: Path) -> Path:

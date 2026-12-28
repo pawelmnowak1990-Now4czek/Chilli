@@ -67,5 +67,5 @@ startup: api 555 MiB, db 27 MiB, about 580 MiB together, within the budget of 1-
 
 - Whether 1568 px (`IMAGE_MAX_SIDE`) is enough to read small print: compare the `content_text` of the first saves
   with what was on the screen. The originals are deleted, so the resolution of each copy is final.
-- HEIC screenshots: Pillow does not open them without an extra library; iPhone screenshots are PNG, so this does
+- HEIC screenshots (since 28.12.2026 Chilli reads them, see note 50): Pillow does not open them without an extra library; iPhone screenshots are PNG, so this does
   not block anything.

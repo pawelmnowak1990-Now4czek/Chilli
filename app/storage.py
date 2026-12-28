@@ -19,12 +19,15 @@ IMAGE_EXTENSIONS: dict[str, str] = {
     "image/webp": ".webp",
 }
 
+# Brands of still pictures in HEIC files: an ordinary photo, 10-bit colour, and the generic one.
+HEIC_BRANDS = (b"heic", b"heix", b"mif1")
+
 
 def detect_image_type(declared_type: str | None, data: bytes) -> str | None:
     """Determines the image type or returns None when it is not a supported image.
 
     First we trust the type given by the client. When the client sent the generic
-    "application/octet-stream" (it happens in Shortcuts), we recognize PNG and JPEG
+    "application/octet-stream" (it happens in Shortcuts), we recognize PNG, JPEG and HEIC
     by the first bytes of the file, the so-called signature.
     """
     if declared_type in IMAGE_EXTENSIONS:
@@ -33,6 +36,9 @@ def detect_image_type(declared_type: str | None, data: bytes) -> str | None:
         return "image/png"
     if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
+    # HEIC is an MP4-like container: 4 bytes of length, then "ftyp" and the brand of the content.
+    if data[4:8] == b"ftyp" and data[8:12] in HEIC_BRANDS:
+        return "image/heic"
     return None
 
 
