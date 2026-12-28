@@ -349,3 +349,14 @@ CREATE TABLE IF NOT EXISTS status_log (
     new_status  text        NOT NULL
 );
 CREATE INDEX IF NOT EXISTS status_log_save_idx ON status_log (save_id, changed_at);
+
+-- The full-text document of a save, stored instead of computed in every search (app/search.py).
+-- GENERATED ... STORED: Postgres fills it for existing rows here and after every change of the three texts,
+-- so no code writes to it. Adding it rewrites the table once (under a second for hundreds of saves).
+-- saves_fts_idx (the same expression as an index) stays, so an older version of the service still works
+-- on this database after a rollback.
+ALTER TABLE saves ADD COLUMN IF NOT EXISTS search_text tsvector GENERATED ALWAYS AS (
+    to_tsvector('simple',
+        coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(content_text, ''))
+) STORED;
+CREATE INDEX IF NOT EXISTS saves_search_text_idx ON saves USING gin (search_text);

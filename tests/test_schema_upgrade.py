@@ -94,3 +94,15 @@ def test_upgrade_adds_the_recall_tables(mvp_database: str) -> None:
     with psycopg.connect(mvp_database) as conn:
         assert conn.execute("SELECT tool, calls FROM tool_calls").fetchall() == [("search_saves", 1)]
         assert conn.execute("SELECT old_status, new_status FROM status_log").fetchall() == [("nowy", "przejrzany")]
+
+
+def test_upgrade_fills_the_full_text_column_for_old_rows(mvp_database: str) -> None:
+    db.apply_schema()
+    db.apply_schema()
+
+    with psycopg.connect(mvp_database) as conn:
+        found = "SELECT title FROM saves WHERE search_text @@ plainto_tsquery('simple', %s)"
+        assert conn.execute(found, ("stary",)).fetchall() == [("stary",)]
+        conn.execute("UPDATE saves SET title = 'nowszy'")  # Postgres keeps the column up to date by itself
+        assert conn.execute(found, ("nowszy",)).fetchall() == [("nowszy",)]
+        assert conn.execute(found, ("stary",)).fetchall() == []

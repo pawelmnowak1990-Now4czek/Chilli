@@ -31,9 +31,10 @@ LIST_COLUMNS = (
     "(SELECT t.name FROM topic_saves ts JOIN topics t ON t.id = ts.topic_id WHERE ts.save_id = s.id) AS topic"
 )
 
-# The same expression as in the saves_fts_idx index (db/schema.sql). It must be identical,
-# otherwise Postgres will not use the GIN index.
-FTS_DOCUMENT = "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(content_text, ''))"
+# The column with the prepared full-text document of a save (db/schema.sql). Postgres keeps it up to date.
+# Computing it in the query (to_tsvector over the whole text) took most of the search time: the planner
+# underestimates that cost, reads every row and parses every text again.
+FTS_DOCUMENT = "search_text"
 
 
 def _jsonable(row: dict[str, Any]) -> dict[str, Any]:
