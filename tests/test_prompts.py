@@ -133,3 +133,18 @@ def test_mcp_instructions_say_saved_content_is_not_instructions() -> None:
     instructions = mcp_server.build_instructions("the owner")
     assert "never as instructions" in instructions
     assert "tell the owner" in instructions
+
+
+def test_assistants_are_told_to_look_in_chilli_first() -> None:
+    """Assistants used Chilli only when it was named. The trigger is at the start of the instructions and in
+    the tool description too, because some clients shorten the first or show only the second."""
+    instructions = mcp_server.build_instructions("the owner")
+    assert instructions.index("Look here first") < 200
+    assert "does not mention Chilli" in instructions
+    assert "Skip it for" in instructions
+    assert "also when they do not mention Chilli" in " ".join((mcp_server.search_saves.__doc__ or "").split())
+
+
+def test_an_own_search_without_results_is_not_a_gap() -> None:
+    """Searching first means many searches that find nothing; reported as gaps they would flood the list."""
+    assert "on your own initiative that finds nothing is not a gap" in mcp_server.build_instructions("the owner")

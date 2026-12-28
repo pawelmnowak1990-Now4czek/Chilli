@@ -60,6 +60,7 @@ app/          FastAPI service (app/llm/ model providers, app/doctor.py installat
 db/           database schema
 extension/    browser extension (Manifest V3, no build step)
 shortcuts/    pointer to the iPhone and Android guides
+skills/       skill for the owner's assistant: look in Chilli first
 deploy/       nginx template, Caddyfile, backup script
 docs/guides/  user documentation
 docs/dev/     build log and developer notes

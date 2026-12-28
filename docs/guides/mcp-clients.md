@@ -51,6 +51,20 @@ In `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project; keep 
 }
 ```
 
+## Make your assistant look in Chilli by itself
+
+Chilli tells every client to search it first when a subject may be among your saves. Not every client passes
+that on to the model. If yours answers without looking, add one of these:
+
+- **claude.ai**: your personal preferences in the settings, or the instructions of one project. Paste:
+  "Before you answer or start a task on a subject I may have saved something about, search Chilli once
+  (search_saves). Use what fits and name the save. Skip it for small talk, arithmetic and translations."
+- **Claude Code**: copy the skill [`skills/chilli-first`](../../skills/chilli-first/SKILL.md) to
+  `~/.claude/skills/`.
+- **Cursor and others**: paste the same sentence into the client's rules.
+
+Whether it works shows in `python -m app.doctor`, line "assistant tool calls": `search_saves` should grow.
+
 ## ChatGPT
 
 ChatGPT can add custom MCP connectors in developer mode (Settings → Connectors). **Untested with

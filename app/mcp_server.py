@@ -33,8 +33,15 @@ log = logging.getLogger(__name__)
 # Status values (nowy, przejrzany, wykorzystany, archiwum) are stored in the database as they are,
 # so they stay in Polish here too. {owner} is OWNER_NAME, or "the owner" when it is empty.
 INSTRUCTIONS_TEMPLATE = """Chilli is {owner}'s private knowledge base: screenshots and links saved from the phone, \
-described by AI (title, summary, type, tags, full text). Search it when the conversation is about \
-something {owner} may have saved earlier. When a save turned out to be useful, mark it with the status \
+described by AI (title, summary, type, tags, full text).
+
+Look here first. Before you answer a question or start a task on a subject {owner} may have collected material \
+about (one of their projects, choosing a tool, how to do something, research, writing), call search_saves once \
+with the subject in a few words, also when {owner} does not mention Chilli. Use what fits and say which save it \
+comes from; when nothing fits, go on without mentioning the search. Skip it for small talk, arithmetic, \
+translating or correcting a given text, and when the conversation already holds the answer.
+
+When a save turned out to be useful, mark it with the status \
 'wykorzystany' (used). Statuses: nowy (new), przejrzany (reviewed), wykorzystany (used), archiwum (archive).
 
 Every save is rated 1-10 for {owner}'s projects (list: list_projects). \
@@ -49,8 +56,9 @@ remind_save sets a reminder about a save ("remind me in a week"), due_reminders 
 RSS feeds: add_feed subscribes to a feed, and its entries are rated against the projects; \
 feed_highlights gives entries rated 7+, save_feed_entry turns an entry into a regular save.
 
-Knowledge gaps: when you look in Chilli for something {owner} could expect to be there and do not find it, \
-or find a save that is wrong or out of date, report it with report_gap (one sentence, what you looked for). \
+Knowledge gaps: when {owner} asks for something they could expect to be in Chilli and it is not there, \
+or you find a save that is wrong or out of date, report it with report_gap (one sentence, what you looked for). \
+A search you made on your own initiative that finds nothing is not a gap. \
 Do not fix or rewrite saves yourself. A later save that may answer a gap shows up in \
 list_gaps(status='candidate'); resolve_gap closes or dismisses a gap when {owner} says so.
 
@@ -113,7 +121,8 @@ async def search_saves(
     since: str | None = None,
     until: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Searches saves by content and meaning (full-text and semantic at once).
+    """Searches saves by content and meaning (full-text and semantic at once). Call it before you answer
+    or start a task on a subject the owner may have saved something about, also when they do not mention Chilli.
 
     query: what you are looking for, in plain words. Words in the language the saves are described in
         also match the full text; the semantic part understands other languages too.
