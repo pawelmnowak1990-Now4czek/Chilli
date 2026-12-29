@@ -28,23 +28,22 @@ def test_main_file_has_only_db_and_api() -> None:
     assert "ports" not in main["services"]["db"]
 
 
-def test_db_service_and_volumes_are_unchanged_from_main_branch() -> None:
-    """The db service and the volumes hold the owners' data, so they must not change (comments
-    elsewhere in the file may). Compared as parsed YAML against the main branch."""
-    if subprocess.run(["git", "rev-parse", "--verify", "-q", "main"], cwd=REPO, capture_output=True).returncode != 0:
-        pytest.skip("no local main branch")
-    on_main = yaml.safe_load(subprocess.run(
-        ["git", "show", "main:docker-compose.yml"], cwd=REPO, capture_output=True, text=True, check=True
-    ).stdout)
-    here = load("docker-compose.yml")
-    assert here["services"]["db"] == on_main["services"]["db"]
-    assert here["volumes"] == on_main["volumes"]
-    assert set(here["services"]) == set(on_main["services"])
-    # The api service may differ only in its host port (CHILLI_PORT, default 8000 = as before).
-    api_here = {k: v for k, v in here["services"]["api"].items() if k != "ports"}
-    api_main = {k: v for k, v in on_main["services"]["api"].items() if k != "ports"}
-    assert api_here == api_main
-    assert here["services"]["api"]["ports"] in (on_main["services"]["api"]["ports"], ["127.0.0.1:${CHILLI_PORT:-8000}:8000"])
+def test_db_service_and_volumes_stay_as_they_are() -> None:
+    """The db service and the volumes hold the owners' data. A renamed volume would start every instance
+    with an empty database, so the expected values are written out here: changing them must be deliberate.
+    (Comparing with the main branch proved nothing in CI: on main it compared the file with itself.)"""
+    main = load("docker-compose.yml")
+    db = main["services"]["db"]
+    assert db["image"] == "pgvector/pgvector:pg16"
+    assert db["volumes"] == [
+        "db_data:/var/lib/postgresql/data",
+        "./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro",
+    ]
+    assert db["environment"]["POSTGRES_DB"] == "chilli"
+    assert db["environment"]["POSTGRES_USER"] == "chilli"
+    assert db["environment"]["POSTGRES_PASSWORD"].startswith("${POSTGRES_PASSWORD:?")
+    assert main["services"]["api"]["volumes"] == ["images:/data/images"]
+    assert main["volumes"] == {"db_data": None, "images": None}
 
 
 def test_caddy_override_adds_only_caddy() -> None:

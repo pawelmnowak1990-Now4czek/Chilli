@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: chilli
       POSTGRES_USER: chilli
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -14,7 +14,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    # Port bazy nie jest wystawiony na zewnątrz: łączy się z nią tylko serwis api.
+    # The database port is not published: only the api service connects to it.
 
   api:
     build: .
