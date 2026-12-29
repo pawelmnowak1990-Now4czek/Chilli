@@ -38,6 +38,10 @@ AI clients (claude.ai, Claude Code, Cursor...) <--MCP--> /mcp  (app/mcp_server.p
   full-text (`title`, `summary`, `content_text`) and semantic (`embedding`, vector(384)).
 - `projects` and `save_projects`: the owner's projects and a 1-10 rating per (save, project).
 - `feeds` and `feed_entries`: RSS subscriptions and their rated entries.
+- `knowledge_gaps` and `search_misses`: what assistants looked for and did not find.
+- `topics` and `topic_saves`: the curator's notes; `curator_runs`, `curator_offers` and `curator_schedule`: its bookkeeping.
+- `x_account`, `x_oauth_state` and `x_bookmark_seen`: the optional X bookmarks import (tokens live here).
+- `llm_calls`, `tool_calls` and `status_log`: counters and a history of status changes, to measure cost and recall.
 - Stored values stay as they are, because existing instances and MCP filters use them:
   `status` `nowy`, `przejrzany`, `wykorzystany`, `archiwum`; `kind` `pomysł`, `artykuł`, `narzędzie`, `produkt`, `inne`.
 
@@ -59,18 +63,22 @@ The code is read by people who know SQL well and are less at home in Python:
 app/          FastAPI service (app/llm/ model providers, app/doctor.py installation check)
 db/           database schema
 extension/    browser extension (Manifest V3, no build step)
+safari/       iPhone, iPad and Mac app around the same extension files (Xcode project)
 shortcuts/    pointer to the iPhone and Android guides
 skills/       skill for the owner's assistant: look in Chilli first
 deploy/       nginx template, Caddyfile, backup script
 docs/guides/  user documentation
 docs/dev/     build log and developer notes
 setup.sh      interactive installer
+tests/        pytest suite, no Docker needed
+.claude/skills/verify/  end-to-end check of a change on this computer
 ```
 
 ## Loop (until-green)
 
-- Check: `.venv/bin/pytest -q`. Integration tests start a temporary Postgres 16 with pgvector through
-  the `pgserver` package (in .venv, no Docker).
+- Check: `.venv/bin/pytest -q --cov=app --cov-fail-under=94` (the floor CI uses), and before every commit that touches
+  `app/`, `db/` or `extension/` also `.venv/bin/python .claude/skills/verify/verify.py`. Integration
+  tests start a temporary Postgres 16 with pgvector through the `pgserver` package (in .venv, no Docker).
 - Setup: `uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt -r requirements-dev.txt`
 - Untouchable: `.env` (never read or write it), the `db` service and volumes in `docker-compose.yml`,
   existing columns of every table (schema changes are additive only), the stored `status` and `kind` values.

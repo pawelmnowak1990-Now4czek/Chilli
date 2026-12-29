@@ -54,7 +54,8 @@ Every line is a bug that reached the owner or a server, or a promise that instal
 In **one** process, like CI. Split into parallel parts it once passed here and failed in CI: two test files each
 started the MCP server, which can start only once per process.
 
-Changed `extension/` or `setup.sh`: also run what `.github/workflows/ci.yml` runs for them.
+Changed `extension/` or `setup.sh`: the suite covers them in `tests/test_extension.py` and
+`tests/test_setup_script.py`. The first one skips a part when `node` is missing, so check for skipped tests (`-rs`).
 
 ## 4. What this cannot see
 
